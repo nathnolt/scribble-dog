@@ -1875,11 +1875,13 @@
           ? car.seen[car1] || opt.noex
             ? []
             : carLessons(g, cs)
-          : opt.noex && kind !== 'prac'
+          : kind !== 'prac'
             ? []
             : g.les
                 .slice(0, (df === 3 && !SOLO ? 3 : lv) + 1)
-                .flatMap((l, i) => (no(i) || (kind !== 'prac' && taught[g.id + i]) ? [] : l));
+                .flatMap((l, i) =>
+                  no(i) ? [] : l,
+                ); /* only the career and the practice explain moves, quick play starts at once */
       if (all.length) {
         r.les = all;
         r.li = 0;
@@ -7389,7 +7391,12 @@
         WINN[opt.tight || 0],
         cyc('tight', 4),
       ),
-      val('Explain new moves', opt.noex ? 'Straight into the song' : 'Taught before the song', on(!opt.noex), flip('noex')),
+      val(
+        'Explain new moves',
+        opt.noex ? 'Career goes straight into the song too' : 'In Career, before a song with a new move',
+        on(!opt.noex),
+        flip('noex'),
+      ),
       val('Show the arrows', opt.help ? 'Always, below the game' : 'Only while learning', on(opt.help), flip('help')),
       resetG('rule'),
     ],
