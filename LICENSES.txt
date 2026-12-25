@@ -1,0 +1,150 @@
+SCRIBBLE DOG: MUSIC SOURCES AND LICENCES
+
+1. The songs that come with the game
+All 55 are listed on OpenGameArt as CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+The files were taken from the CC0 mirror at https://github.com/zuujis-cc0. The recorded songs were made smaller as MP3.
+
+Breath, by HoliznaCC0
+    https://opengameart.org/content/funk-collection
+Through the universe, by vitalezzz
+    https://opengameart.org/content/through-the-universe
+Nighttime Solitude, by celestialghost8
+    https://opengameart.org/content/nighttime-solitude
+Night Prowler, by section31
+    https://opengameart.org/content/night-prowler
+We Used To Dance, by HoliznaCC0
+    https://opengameart.org/content/retro-wave-collection
+Puppet Warehouse, by section31
+    https://opengameart.org/content/puppet-warehouse
+Cybersecutor, by ShggothSlave
+    https://opengameart.org/content/cybersecutor
+Drama, by HoliznaCC0
+    https://opengameart.org/content/retro-wave-collection
+Legends, by HoliznaCC0
+    https://opengameart.org/content/gamer-beats-collection
+Retro Soundtrack, by HoliznaCC0
+    https://opengameart.org/content/retro-wave-collection
+Headspin, by congusbongus
+    https://opengameart.org/content/headspin
+The Fridge is Hungry, by congusbongus
+    https://opengameart.org/content/the-fridge-is-hungry
+My Street, by congusbongus
+    https://opengameart.org/content/my-street
+Blue Intermission, by congusbongus
+    https://opengameart.org/content/blue-intermission
+Midnight Drive, by congusbongus
+    https://opengameart.org/content/midnight-drive
+Evil Boss, by Kosmo The Cat
+    https://opengameart.org/content/evil-boss-music
+Wander in a Dungeon, by Kosmo The Cat
+    https://opengameart.org/content/wander-in-a-dungeon
+Raspberry Jam, by congusbongus
+    https://opengameart.org/content/raspberry-jam
+Which Brand of Mustard Shall I Buy, by congusbongus
+    https://opengameart.org/content/which-brand-of-mustard-shall-i-buy
+PCM Akkord, by Spring Spring
+    https://opengameart.org/content/corrosive-caverns-ii-original-soundtrack
+Wonderful Wastepile, by Spring Spring
+    https://opengameart.org/content/corrosive-caverns-ii-original-soundtrack
+Child Maurice, by Spring Spring
+    https://opengameart.org/content/corrosive-caverns-ii-original-soundtrack
+Cave Hub, by Spring Spring
+    https://opengameart.org/content/corrosive-caverns-ii-original-soundtrack
+Sketch B, by Spring Spring
+    https://opengameart.org/content/corrosive-caverns-ii-original-soundtrack
+Puppyland, by Spring Spring and VinsCool
+    https://opengameart.org/content/haydenwoffle-it-soundtrack
+Doggo, by Spring Spring and VinsCool
+    https://opengameart.org/content/haydenwoffle-it-soundtrack
+Hayden's Theme, by Spring Spring and VinsCool
+    https://opengameart.org/content/haydenwoffle-it-soundtrack
+The Great Hazelnut Disaster, by Spring Spring
+    https://opengameart.org/content/the-great-hazelnut-disaster
+Brute VII, by Spring Spring
+    https://opengameart.org/content/brute-vii
+Dark 8bit Song, by sauer2
+    https://opengameart.org/content/dark-8bit-song
+Alien Blues, by sauer2
+    https://opengameart.org/content/alien-blues-8-bit-melody
+Menu Song, by Kosmo The Cat
+    https://opengameart.org/content/calm-and-simple-title-music
+Napping on a Cloud, by congusbongus
+    https://opengameart.org/content/napping-on-a-cloud
+Airship, by Aureolus_Omicron
+    https://opengameart.org/content/15-melodic-rpg-chiptunes
+Gods of Trance, by northivanastan
+    https://opengameart.org/content/gods-of-trance
+Vaporwave, by Dizzy Crow
+    https://opengameart.org/content/trance-trap-electronic-237
+The Journey Continues, by northivanastan
+    https://opengameart.org/content/the-journey-continues
+Andromeda, by ZeMystic
+    https://opengameart.org/content/double-impact-midi-pack
+Ambiguity, by Korp
+    https://opengameart.org/content/double-impact-midi-pack
+Town, by Aureolus_Omicron
+    https://opengameart.org/content/15-melodic-rpg-chiptunes
+Theme Song, by nene
+    https://opengameart.org/content/theme-song-8-bit
+History, by megupets
+    https://opengameart.org/content/history-midi-song
+Chrissy, by megupets
+    https://opengameart.org/content/chrissy-midi-song
+The Invisible Gardener, by northivanastan
+    https://opengameart.org/content/the-invisible-gardener
+Fountain of the Fairies, by Aureolus_Omicron
+    https://opengameart.org/content/15-melodic-rpg-chiptunes
+Battle 2, by Aureolus_Omicron
+    https://opengameart.org/content/15-melodic-rpg-chiptunes
+Rainy Streets, by Aureolus_Omicron
+    https://opengameart.org/content/15-melodic-rpg-chiptunes
+Rhythmove, by northivanastan
+    https://opengameart.org/content/rhythmove
+Tocada por uma Deusa, by Djsedj
+    https://opengameart.org/content/sensezera
+The Berggren-Malde Complex, by northivanastan and DCG Retrowave
+    https://opengameart.org/content/the-berggren-malde-complex
+Pirates, by Dizzy Crow
+    https://opengameart.org/content/pirates-orchestra-208
+Chase!, by Wolfgang_
+    https://opengameart.org/content/chase
+Valentin, by Dizzy Crow
+    https://opengameart.org/content/piano-drums-positive-melancholy-212
+Casual Afternoon, by roppychop
+    https://opengameart.org/content/original-midi-album
+Neutron Stars, by northivanastan
+    https://opengameart.org/content/neutron-stars
+
+2. Title songs and built-in tunes
+Made for this game and played by the page itself.
+
+3. Streams (only in the downloaded game)
+"Default" streams come from the same CC0 mirror. Songs from The Mod Archive and Audius are NOT covered by the above.
+They belong to their artists, each with terms of their own.
+
+4. Instrument sounds for MIDI songs: FluidR3 Mono GM, MIT licence
+Copyright (c) 2000-2002, 2008 Frank Wen
+Mono version copyright (c) 2014-2016 Michael Cowgill
+Temple Blocks copyright (c) 2002 Ethan Winer
+Drumline Percussion copyright (c) 2016 Michael Schorsch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+5. Tracker player: libopenmpt, BSD licence
+Copyright (c) 2004-2026, OpenMPT Project Developers and Contributors
+Copyright (c) 1997-2003, Olivier Lapicque
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+    * Neither the name of the OpenMPT project nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Browser build from chiptune3 by DrSnuggles, MIT licence (text as in 4).
+Copyright © 2013-2024 The chiptune2.js and chiptune3 contributers.
