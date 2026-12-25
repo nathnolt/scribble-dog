@@ -692,7 +692,7 @@
       song: 1,
       opn: 0,
       vol: 100,
-      feet: 1,
+      foot: 0,
       dogfx: 1,
       rate: 100,
       fail: 1,
@@ -728,8 +728,8 @@
     taught.dog4 = 1;
     save('taught', taught);
   } // Scribble dog has new moves to learn
-  const DN = ['Easy', 'Normal', 'Hard', 'Expert'],
-    TEMPO = [0.9, 1, 1.1, 1.22];
+  const DN = ['Easy', 'Normal', 'Hard', 'Expert', 'My own'],
+    TEMPO = [0.9, 1, 1.1, 1.22, 1];
   const flash = [-9, -9, -9, -9],
     now = () => performance.now() / 1000;
   /* ---------- instruments: everything is synthesised ---------- */
@@ -1793,6 +1793,7 @@
       df = cs.df;
     }
     const L0 = g.lv[lv] || g.lv[0],
+      own = df === 4 && !cs ? ownOf(ownKey(song, lv)) : null,
       rate = song ? song.rate || 1 : rateNow(),
       bpm = song ? song.bpm : Math.round(L0[4] * (cs ? cs.tempo : TEMPO[df])) * rate;
     const r = {
@@ -1823,6 +1824,8 @@
       song,
       car: car1,
       cs,
+      own,
+      ft: own ? own.f : opt.foot ? opt.foot - 1 : cs ? (cs.i < 14 ? 0 : cs.i < 20 ? 1 : 2) : [0, 0, 1, 2][df] || 0,
       rate,
       mus: song
         ? {
@@ -2246,9 +2249,19 @@
   const statC = {};
   function stats(g, lv, df, song, car1) {
     if (g.free) return null;
-    const k = [g.id, song ? song.sid : lv, df, opt.gap, opt.dbl, +opt.jump, song?.bpm, car1, opt.feet, song ? 1 : opt.rate].join(
-      '|',
-    );
+    const k = [
+      g.id,
+      song ? song.sid : lv,
+      df,
+      opt.gap,
+      opt.dbl,
+      +opt.jump,
+      song?.bpm,
+      car1,
+      opt.foot,
+      song ? song.rate : opt.rate,
+      df === 4 ? ownId(ownOf(ownKey(song, lv))) : 0,
+    ].join('|');
     if (statC[k]) return statC[k];
     const r = newRun(g, lv, df, 'stat', song, car1),
       T = [],
@@ -2269,6 +2282,14 @@
         if (j < real.length && real[j][0] <= u + 0.03) ok++;
       }
     }
+    let nd = 0,
+      nq = [0, 0, 0, 0];
+    for (const q of r.notes)
+      if (q.live && !q.no) {
+        if (q.pair) nd++;
+        const u = (((q.b - r.main) % 1) + 1) % 1;
+        nq[u < 0.02 || u > 0.98 ? 0 : abs(u - 0.5) < 0.02 ? 1 : 2]++;
+      }
     const foot = opt.jump
       ? footing(r.notes.filter((q) => q.live && !q.no).map((q) => ({ t: tOf(r, q.b), dir: q.dir, pair: q.pair })))
       : null;
@@ -2281,7 +2302,14 @@
         pt = T[s];
       }
     }
+    const one = [...new Set(r.notes.filter((q) => q.live && !q.no).map((q) => q.b))]
+        .map((b) => tOf(r, b) - z)
+        .sort((a, b) => a - b),
+      lvl = levelOf(one, secs, nd, foot ? foot.n.cross : 0);
     return (statC[k] = {
+      lvl,
+      nd,
+      nq,
       foot,
       steps: r.notes.filter((q) => q.live && !q.no).length,
       presses: T.length,
@@ -2680,7 +2708,7 @@
     r.dmg = min(5, (r.dmg || 0) + 1);
     if (ac) aww(ac.currentTime);
     if (r.broke) return;
-    r.life = max(0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11][r.df]) * k);
+    r.life = max(0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11, 0.07][r.df]) * k);
     log(r);
     if (r.life <= 0 && opt.fail === 1) {
       r.back = 0;
@@ -3242,22 +3270,39 @@
     lay(r, l, m) {
       const df = r.df,
         cs = r.cs,
-        X = cs
-          ? [cs.peak, cs.avg, cs.gap]
-          : [
-              [2, 1.15, 0.46],
-              [3, 2.05, 0.27],
-              [5, 3.25, 0.17],
-              [9, 5, 0.105],
-            ][df],
+        o = r.own,
+        X = o
+          ? [max(o.a < 1 ? 1 : 2, Math.round(o.a * 2)), o.a, 0.1]
+          : cs
+            ? [cs.peak, cs.avg, cs.gap]
+            : [
+                [2, 1.15, 0.46],
+                [3, 2.05, 0.27],
+                [5, 3.25, 0.17],
+                [9, 5, 0.105],
+              ][df],
         gap = GAP[opt.gap] || X[2],
         dbl = opt.dbl || (r.lv === 2 && !r.song),
-        every = cs ? cs.every : [0, 16, 8, 4][df],
-        keep = [],
-        T = [];
+        per = o
+          ? min(
+              o.a * r.spb * r.rate,
+              (l.filter((n) => (o.q === 0 ? n.g % 2 === 0 : n.g < [0, 4, 4, 9, 9, 99][o.q])).length / max(1, r.end - r.main)) *
+                (o.q === 2 || o.q === 4 ? 1.15 : 1),
+            )
+          : 0,
+        every = o
+          ? ((s) =>
+              s ? [2, 4, 8, 16, 32].reduce((a, b) => (abs(Math.log(b * s * per)) < abs(Math.log(a * s * per)) ? b : a)) : 0)(
+              OWNDS[o.d],
+            )
+          : cs
+            ? cs.every
+            : [0, 16, 8, 4][df],
+        keep = [];
       const all = l;
       for (const n of l) n.t = tOf(r, n.b) * r.rate;
-      if (cs ? cs.i < 4 : df === 0) l = l.filter((n) => n.g < 4);
+      if (o) l = l.filter((n) => (o.q === 0 ? n.g === 0 || n.g === 2 : n.g < [0, 4, 9, 9, 99, 99][o.q]));
+      else if (cs ? cs.i < 4 : df === 0) l = l.filter((n) => n.g < 4);
       else if (cs ? cs.i < 19 || r.mus.sw > 0.15 : df === 1) l = l.filter((n) => n.g < 9);
       if (LAB) {
         const s = new Set(l);
@@ -3266,10 +3311,11 @@
         LAB.X = [X[0], X[1], gap];
       }
       // doubles: on the first beat of some bars, more often when it is harder
-      const bars = [...new Set(l.filter((n) => n.g === 0).map((n) => n.b))].sort((a, b) => a - b);
+      const bars = [...new Set(l.filter((n) => n.g === 0 || (every === 2 && n.g === 2)).map((n) => n.b))].sort((a, b) => a - b),
+        ev = every === 2 ? 1 : every / 4;
       if (dbl && every)
         l.forEach((n) => {
-          if (n.g === 0 && bars.indexOf(n.b) % (every / 4) === (every / 4) >> 1) {
+          if ((n.g === 0 || (every === 2 && n.g === 2)) && bars.indexOf(n.b) % ev === ev >> 1) {
             n.pair = 1;
             n.e += 0.8;
           }
@@ -3292,13 +3338,15 @@
           }
           return best;
         };
-      let quick = 0;
+      let quick = 0,
+        few = 0;
       const long = l.length ? Math.max(...l.map((n) => n.t)) - Math.min(...l.map((n) => n.t)) : 0,
         es = l.map((n) => n.e).sort((a, b) => a - b),
         md = es[es.length >> 1] || 1;
       l.sort((a, b) => b.e - a.e || a.b - b.b).forEach((n) => {
         const f = clamp(0.75 + (0.3 * n.e) / md, 0.85, 1.2); // busy moments may be a little busier
-        const need = (k) => (k.pair || n.pair ? max(gap, cs ? cs.pg : [0.6, 0.5, 0.38, 0.3][df]) : gap),
+        const need = (k) =>
+            k.pair || n.pair ? max(gap, o ? [0.5, 0.36, 0.26][o.f] : cs ? cs.pg : [0.6, 0.5, 0.38, 0.3][df]) : gap,
           by = keep.find((k) => abs(k.t - n.t) < need(k) - 0.012),
           no = (why, o) => {
             if (LAB) Object.assign(n, { why }, o);
@@ -3308,6 +3356,10 @@
         if (q4 > X[1] * 4 * f) return no('full', { have: q4 - 1, max: X[1] * 4 * f });
         const pk = peak(n);
         if (pk > X[0]) return no('peak', { have: pk, max: X[0] });
+        if (o && ((o.q === 2 && n.g === 5) || (o.q === 4 && n.g === 9))) {
+          if (few >= (o.q === 2 ? 0.13 : 0.09) * o.a * long) return no('few');
+          few++;
+        }
         if (cs) {
           // quick notes are rationed in the career
           let c = 1,
@@ -3336,31 +3388,15 @@
         keep.push(n);
       });
       keep.sort((a, b) => a.b - b.b);
-      let last = 0;
-      if (opt.feet)
-        easyFeet(r, keep).forEach((d, i) =>
-          this.add(
-            r,
-            keep[i].b,
-            d.length > 1 ? 0 : d[0],
-            d.length > 1 ? PR.find((p) => p.includes(d[0]) && p.includes(d[1])) : 0,
-          ),
-        );
-      else
-        keep.forEach((n) => {
-          if (n.pair) {
-            r.last = -1;
-            const Z = !cs ? PR : cs.fresh.length && r.R() < 0.6 ? cs.fresh : cs.two;
-            last = (last + 1 + Math.floor(r.R() * (Z.length - 1))) % Z.length;
-            this.add(r, n.b, 0, Z[last]);
-          } else this.add(r, n.b, cs ? carDir(r) : r.dir(0.6), 0);
-        });
+      easyFeet(r, keep, r.ft).forEach((d, i) =>
+        this.add(r, keep[i].b, d.length > 1 ? 0 : d[0], d.length > 1 ? PR.find((p) => p.includes(d[0]) && p.includes(d[1])) : 0),
+      );
       const g = keep
           .slice(1)
           .map((n, i) => (n.t - keep[i].t) / r.rate)
           .sort((a, b) => a - b),
         tight = g[Math.floor(g.length * 0.06)] || 1;
-      r.s.px = SPD[opt.spd] || clamp((cs ? 200 : 175) / tight, 470, df === 3 ? 1080 : 820);
+      r.s.px = SPD[opt.spd] || clamp((cs ? 200 : 175) / tight, 470, df > 2 ? 1080 : 820);
     },
     /* any move may be made at any time. A move that was right is always shown to the end */
     stray(r, d, b, secs) {
@@ -5354,7 +5390,7 @@
   }
   /* ev: [{t, o:[{d:[panels], w:how little we like it}]}]. Gives the chosen panels, the foot for each one and what it costs.
    lively: how much we dislike a foot that comes down on the very same panel again. That is easy, but dull when it goes on */
-  function walkFeet(ev, lively = 0) {
+  function walkFeet(ev, lively = 0, K) {
     const S = 48,
       INF = 1e9;
     let cost = new Float64Array(S).fill(INF);
@@ -5373,7 +5409,19 @@
         for (const o of e.o) {
           const go = (nl, nr, f, c, q) => {
             const n = nl * 4 + nr + f * 16,
-              t = c0 + c + o.w + (lively && f < 2 && last !== f && nl === l && nr === r ? lively : 0);
+              t =
+                c0 +
+                c +
+                o.w +
+                (lively && f < 2 && last !== f && nl === l && nr === r ? lively : 0) +
+                (K
+                  ? q[3] * K.x +
+                    q[2] * K.s +
+                    q[4] * K.t +
+                    q[1] * K.r +
+                    q[0] * K.d +
+                    (last === 2 && f < 2 && (f ? nr : nl) !== l && (f ? nr : nl) !== r ? K.a : 0)
+                  : 0);
             if (t < nx[n]) {
               nx[n] = t;
               bk[n] = { s, o, f, c, q };
@@ -5440,12 +5488,23 @@
                 : 'A knot in your legs',
     };
   }
+  /* three kinds of footing, tuned until the mix of moves was that of charts made by hand (400 of them, by the Mintmania, OutFox Serenity and StepMania teams):
+   x crossed legs, s switching feet on a panel, t turning sideways, r the same foot twice on a panel, d the same foot twice on two panels,
+   a the first arrow after a double lies somewhere else than under your feet. More is avoided more */
+  const FTN = ['Easy', 'Normal', 'Tricky'],
+    FTK = [
+      { x: 5, s: 4, t: 0.3, r: 0.05, d: 4, a: 1.1, j: 1.1, l: 0.2 },
+      { x: -0.6, s: 3, t: -0.38, r: 0.05, d: 4, a: 0.4, j: 1.1, l: 0.4 },
+      { x: -2.7, s: 2, t: -0.4, r: 0.05, d: 4, a: 0.6, j: 1.2, l: 0.5 },
+    ];
   /* choose the panels for a list of moments {t, pair}. Chance decides between ways that are about equally comfortable */
-  function easyFeet(r, keep) {
+  function easyFeet(r, keep, ft = 0) {
     const c = r.cs,
+      K = FTK[ft],
       one = c ? c.one : [L, D, U, R],
       two = c ? c.two : PR,
-      few = one.length < 3;
+      few = one.length < 3,
+      flat = (d) => (d.includes(L) && d.includes(R) ? 0 : d.includes(U) && d.includes(D) ? 0.35 : 0.75);
     const w = walkFeet(
       keep.map((n) => ({
         t: n.t,
@@ -5453,15 +5512,64 @@
           ? two.map((d) => ({
               d,
               w:
-                r.R() * 1.1 +
-                (c && c.fresh.length && !c.fresh.includes(d) ? 0.6 : 0) -
+                r.R() * 1.3 +
+                (c && c.fresh.length && !c.fresh.includes(d) ? 0.6 : 0) +
+                (c ? 0 : flat(d) * [1, 0.45, 0.2][ft]) -
                 (d.includes(U) && d.includes(D) ? 0.45 : 0),
             }))
-          : one.map((d) => ({ d: [d], w: r.R() * (few ? 1.6 : 1) + (d === U || d === D ? 0 : 0.06) })),
+          : one.map((d) => ({ d: [d], w: r.R() * (few ? 1.6 : K.j) + (d === U || d === D ? 0 : 0.06) })),
       })),
-      few ? 0 : 0.3,
+      few ? 0 : K.l,
+      K,
     );
     return w.map((x) => x.d);
+  }
+
+  /* ---------- the level, and steps of your own ----------
+   The level is on the scale of the classic dance games, 1 to about 12. The formula was fitted to 229 charts of one team that rated all of them the same way:
+   it lands within one level for 4 out of 5. It counts real seconds, so a faster song or a higher song speed gives a higher level */
+  function levelOf(T, secs, doubles, crossed) {
+    if (!T.length) return 0;
+    let b = 0,
+      j = 0;
+    for (let i = 0; i < T.length; i++) {
+      while (T[i] - T[j] > 10) j++;
+      b = max(b, (i - j + 1) / 10);
+    }
+    return max(
+      1,
+      -5.35 +
+        4.26 * Math.sqrt(T.length / max(1, secs)) +
+        1.89 * Math.sqrt(b) +
+        (0.76 * doubles) / max(1, secs) +
+        (0.29 * crossed) / max(1, secs),
+    );
+  }
+  /* q: which notes, a: steps a second, d: how many doubles, f: footing */
+  const OWNQ = ['Half notes', 'Quarter notes', 'A few eighths', 'Eighth notes', 'A few sixteenths', 'Sixteenth notes'],
+    OWNQS = [
+      'Every other beat',
+      'Only on the beat',
+      'Now and then between two beats',
+      'Between the beats as well',
+      'Some very quick ones',
+      'As quick as the song goes',
+    ],
+    OWND = ['None', 'A few', 'Some', 'Many', 'Very many'],
+    OWNDS = [0, 0.04, 0.08, 0.14, 0.22],
+    OWNFS = [
+      'Your feet stay close, and wait where they are after a double',
+      'You turn sideways now and then',
+      'With crossed legs, and moves away from a double',
+    ];
+  const OWN0 = { q: 2, a: 2, d: 1, f: 0 },
+    owns = load('own', {}),
+    ownKey = (song, lv) => (song ? song.sid : 't' + lv),
+    ownOf = (k) => ({ ...OWN0, ...owns.def, ...owns[k] }),
+    ownId = (o) => [o.q, o.a, o.d, o.f].join('.');
+  function setOwn(k, o) {
+    owns[k] = { ...ownOf(k), ...o };
+    save('own', owns);
   }
   /* ---------- the career: all built-in tunes in an order that teaches the game ----------
    First single moves, one or two new ones at a time. After five songs the doubles come in, one kind after another. Then it only gets busier.
@@ -6534,6 +6642,7 @@
     full: ['Enough notes around here already', '#8a63d2'],
     peak: ['Busiest second is full', '#e0355a'],
     quick: ['Too many quick notes', '#1f9fd0'],
+    few: ['Enough quick ones already', '#1f9fd0'],
     quiet: ['The song is nearly silent here', '#cfc6b4'],
   };
   const MARKS = ['Note missing', 'Wrong note', 'Beat is off'],
@@ -6602,7 +6711,17 @@
     }
     const el = document.createElement('div');
     el.id = 'lab';
-    el.innerHTML = `<div class="bar"><h2>Song lab</h2><select aria-label="Song"></select><button data-a="file">Load a song</button><span class="bar" style="padding:0" data-df>${DN.map((n, i) => `<button data-d="${i}">${n}</button>`).join('')}</span><button data-a="close" style="margin-left:auto">Close</button></div>
+    el.innerHTML = `<div class="bar"><h2>Song lab</h2><select aria-label="Song"></select><button data-a="file">Load a song</button><span class="bar" style="padding:0" data-df>${DN.map((n, i) => `<button data-d="${i}">${n}</button>`).join('')}</span><span class="bar" style="padding:0" data-own hidden>${[
+      ['q', OWNQ],
+      ['a', [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6].map((v) => [v, v + ' a second'])],
+      ['d', OWND.map((x) => 'Doubles: ' + x.toLowerCase())],
+      ['f', FTN.map((x) => x + ' footing')],
+    ]
+      .map(
+        ([k, L]) =>
+          `<select data-o="${k}" aria-label="My own steps">${L.map((v, i) => (Array.isArray(v) ? `<option value="${v[0]}">${v[1]}</option>` : `<option value="${i}">${v}</option>`)).join('')}</select>`,
+      )
+      .join('')}</span><button data-a="close" style="margin-left:auto">Close</button></div>
 <div class="bar" style="padding-top:0"><button class="go" data-a="play">▶ Play</button><button data-a="start">To the start</button><select data-r aria-label="Playing speed"><option value="1">100% speed</option><option value=".75">75%</option><option value=".5">50%</option></select><label>Zoom <input type="range" min="0" max="100" value="45" data-z></label><label><input type="checkbox" data-k="beat">Click on beats</label><label><input type="checkbox" data-k="note" checked>Pop on steps</label><label><input type="checkbox" data-k="fol" checked>Follow</label></div>
 <div class="map"><canvas></canvas></div><div class="cv"><canvas></canvas></div><div class="bar leg"></div><div class="inf"></div><div class="bar mk"></div>`;
     document.body.append(el);
@@ -6712,6 +6831,14 @@
         },
       })[a.a]?.();
     });
+    el.querySelectorAll('[data-o]').forEach(
+      (s) =>
+        (s.onchange = () => {
+          setOwn(ownKey(lab.trk, lab.lv), { [s.dataset.o]: +s.value });
+          s.blur();
+          labChart();
+        }),
+    );
     // drag to scroll, wheel too, press to pick something or to move the playing line
     let dn = null;
     const X = (e) => {
@@ -6928,7 +7055,8 @@
     void lv;
   }
   async function labChart() {
-    const me = lab;
+    const me = lab,
+      el4 = [...lab.el.querySelectorAll('[data-o]')];
     if (!ac) audio();
     const song = lab.trk,
       car = lab.car,
@@ -6943,6 +7071,13 @@
       LAB = null;
     }
     lab.q('[data-df]').hidden = car !== undefined;
+    lab.q('[data-own]').hidden = !r.own;
+    if (r.own)
+      el4.forEach((s) => {
+        const v = r.own[s.dataset.o];
+        if (![...s.options].some((x) => +x.value === v)) s.add(new Option(v + ' a second', v));
+        s.value = v;
+      });
     lab.el.querySelectorAll('[data-d]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.d === df));
     const z = tOf(r, r.main),
       o = song ? song.bt[0] : 0.05,
@@ -6970,6 +7105,12 @@
       ft,
       X: log.X,
       bpm: 60 / r.spb,
+      lvl: levelOf(
+        st.map((s) => s.t),
+        beats[beats.length - 1].t - beats[0].t,
+        st.filter((s) => s.d.length > 1).length,
+        ft ? ft.n.cross : 0,
+      ),
       hits: song?.hits,
       cnt: c.reduce((a, x) => ((a[x.why] = (a[x.why] || 0) + 1), a), {}),
     };
@@ -7097,7 +7238,7 @@
       s = D.ps.length / max(1, D.beats[D.beats.length - 1].t - D.beats[0].t);
     q('.inf').innerHTML = c
       ? `${tm(c.t)}, ${labWhere(c.t)}. ${c.e !== undefined ? `Strength ${c.e.toFixed(2)}. ` : ''}${labWhy(c)}`
-      : `<b>${esc(lab.name)}</b>, ${DN[lab.df0]}: ${D.bpm.toFixed(1)} beats a minute, ${D.st.length} steps, ${s.toFixed(1)} presses a second${D.ft ? `, footing ${D.ft.lvl.toFixed(1)} of 10` : ''}. ${!t ? 'The page plays this tune itself, so the beats are exact.' : t.exact ? 'Beats read from the file.' : `Beats found by listening, ${t.conf > 0.8 ? 'quite sure' : t.conf > 0.5 ? 'fairly sure' : 'not sure'}${t.steady ? ', steady tempo' : ', the tempo moves'}.`}${t?.notes ? ' Steps come from the notes in the file.' : ''} Point at a coloured bar to see why. Press the arrows while it plays to compare your own steps.`;
+      : `<b>${esc(lab.name)}</b>, ${DN[lab.df0]}: level ${D.lvl.toFixed(1)}, ${D.bpm.toFixed(1)} beats a minute, ${D.st.length} steps, ${s.toFixed(1)} presses a second${D.ft ? `, footing ${D.ft.lvl.toFixed(1)} of 10` : ''}. ${!t ? 'The page plays this tune itself, so the beats are exact.' : t.exact ? 'Beats read from the file.' : `Beats found by listening, ${t.conf > 0.8 ? 'quite sure' : t.conf > 0.5 ? 'fairly sure' : 'not sure'}${t.steady ? ', steady tempo' : ', the tempo moves'}.`}${t?.notes ? ' Steps come from the notes in the file.' : ''} Point at a coloured bar to see why. Press the arrows while it plays to compare your own steps.`;
     const L = labList();
     q('.mk').innerHTML =
       MARKS.map((m, i) => `<button data-m="${i}">${i + 1}. ${m}</button>`).join('') +
@@ -7120,8 +7261,8 @@
       ).length;
     return [
       `Scribble dog, song lab: ${lab.name}, ${DN[lab.df0]}${lab.car !== undefined ? ' (Career)' : ''}`,
-      `${D.bpm.toFixed(2)} bpm, first beat at ${D.beats[0].t.toFixed(3)} s, ${D.beats.length} beats, ${D.st.length} steps${lab.trk ? `, exact ${+!!lab.trk.exact}, sure ${lab.trk.conf?.toFixed(2)}, bar ${lab.trk.bar}` : ''}`,
-      `Rules: space ${GPN[opt.gap]}, doubles ${opt.dbl ? 'on' : 'off'}, easy footing ${opt.feet ? 'on' : 'off'}, most in a second ${D.X[0]}, average ${D.X[1]}, least gap ${D.X[2].toFixed(2)}`,
+      `${D.bpm.toFixed(2)} bpm, first beat at ${D.beats[0].t.toFixed(3)} s, ${D.beats.length} beats, ${D.st.length} steps, level ${D.lvl.toFixed(1)}${lab.trk ? `, exact ${+!!lab.trk.exact}, sure ${lab.trk.conf?.toFixed(2)}, bar ${lab.trk.bar}` : ''}`,
+      `Rules: space ${GPN[opt.gap]}, doubles ${opt.dbl ? 'on' : 'off'}, footing ${FTN[lab.r.ft]}${lab.r.own ? ', my own ' + ownId(lab.r.own) : ''}, most in a second ${D.X[0]}, average ${D.X[1]}, least gap ${D.X[2].toFixed(2)}`,
       `Heard ${D.c.length}: ` +
         Object.entries(D.cnt)
           .map(([k, v]) => `${WHY[k][0].toLowerCase()} ${v}`)
@@ -7475,7 +7616,7 @@
       $('esc').hidden = on;
     };
   const wrap = (i, n) => ((i % n) + n) % n,
-    key = (g, k, df) => g.id + '.' + k + '.' + df,
+    key = (g, k, df) => g.id + '.' + k + '.' + df + (df === 4 ? '.' + ownId(ownOf(typeof k === 'number' ? 't' + k : k)) : ''),
     btnName = (g) => (g.btn === 1 ? '1 button' : '4 buttons'),
     songLv = (g) => (g.free ? 1 : 3),
     save1 = () => save('opt', opt);
@@ -7721,13 +7862,14 @@
       d,
       i: opt.diff,
       pick: (i) => {
-        if (i < 4 && opt.diff !== i) {
+        if (i < 5 && opt.diff !== i) {
           opt.diff = i;
           save1();
         }
       },
       L: () => [
         ...diffs(() => start(d), d.key, d),
+        ownL(d.key, d.t, () => start(d), undefined, d),
         { h: 'Tap the beat', s: 'If the timing feels off', go: startTap },
         speedL(),
         { h: 'Look inside', s: 'See how the steps are made', go: () => openLab(d) },
@@ -7743,13 +7885,14 @@
       lv: i,
       i: opt.diff,
       pick: (i) => {
-        if (i < 4 && opt.diff !== i) {
+        if (i < 5 && opt.diff !== i) {
           opt.diff = i;
           save1();
         }
       },
       L: () => [
         ...diffs(() => play(i), i),
+        ownL('t' + i, GAMES[cur].lv[i][0], () => play(i), i),
         speedL(),
         ...(SOLO ? [{ h: 'Look inside', s: 'See how the steps are made', go: () => openLab(null, i) }] : []),
       ],
@@ -7765,16 +7908,104 @@
     return statBox(s, max(4, ...DN.map((_, i) => stOf(i, lv, d).peak)), d);
   }
   function statBox(s, top, d) {
-    return `<dl><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Length</dt><dd>${mmss(d?.len || s.secs)}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}${s.foot ? `<p class="dim">Footing: ${esc(s.foot.name.toLowerCase())}, ${s.foot.lvl.toFixed(1)} of 10${s.foot.n.cross ? `, legs crossed ${s.foot.n.cross} ${s.foot.n.cross > 1 ? 'times' : 'time'}` : ''}</p>` : ''}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the presses land on a note in the file</p>` : ''}`;
+    return `<dl><div><dt>Level</dt><dd>${Math.round(s.lvl)}</dd></div><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}<p class="dim">${mixT(s)}</p>${s.foot ? `<p class="dim">Footing: ${esc(s.foot.name.toLowerCase())}, ${s.foot.lvl.toFixed(1)} of 10${s.foot.n.cross ? `, legs crossed ${s.foot.n.cross} ${s.foot.n.cross > 1 ? 'times' : 'time'}` : ''}</p>` : ''}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the presses land on a note in the file</p>` : ''}`;
   }
+  const lvT = (q) => 'Level ' + Math.round(q.lvl);
+  /* the kinds of notes in a chart, in words */
+  const mixT = (q) => {
+    const n = q.steps || 1,
+      p = (v) => Math.round((100 * v) / n) + '%';
+    return [
+      p(q.nq[0]) + ' on the beat',
+      q.nq[1] ? p(q.nq[1]) + ' eighths' : '',
+      q.nq[2] ? p(q.nq[2]) + ' sixteenths' : '',
+      q.nd ? p(q.nd) + ' doubles' : 'no doubles',
+    ]
+      .filter(Boolean)
+      .join(', ');
+  };
+  const ownT = (o) =>
+    `${OWNQ[o.q]}, ${o.a} a second, ${o.d ? OWND[o.d].toLowerCase() + ' doubles' : 'no doubles'}, ${FTN[o.f].toLowerCase()} footing`;
+  /* steps of your own: which notes, how many, how many doubles, and what your feet have to do. Kept for each song */
+  let ownK = null;
+  const ownS = (k, name, f, lv, d) => ({
+    t: 'My own steps',
+    sub: name,
+    ow: 1,
+    card: () => `<h2>${esc(name)}</h2>${numbers(d, lv) || '<p>The numbers come when the song has loaded.</p>'}`,
+    L: () => {
+      ownK = k;
+      const o = ownOf(k),
+        c = (q, n) => () => {
+          setOwn(k, { [q]: wrap(o[q] + 1, n) });
+          ui(1);
+          draw();
+        };
+      return [
+        val('Notes', OWNQS[o.q], OWNQ[o.q], c('q', 6)),
+        {
+          h: 'How many',
+          s: 'Steps a second, if the song has them',
+          v: o.a + ' a second',
+          go: () => go({ t: 'How many', sub: 'Steps a second', vol: 'own', L: () => [{ h: 'Back', go: leave }] }),
+        },
+        val('Doubles', 'Two arrows at the same time', OWND[o.d], c('d', 5)),
+        val('Footing', OWNFS[o.f], FTN[o.f], c('f', 3)),
+        speedL(),
+        {
+          h: 'Play',
+          s: name,
+          go: () => {
+            opt.diff = 4;
+            save1();
+            f();
+          },
+        },
+        {
+          h: 'Use this for every song',
+          s: 'Songs that you have changed keep their own',
+          act: 1,
+          go: () => {
+            const q = ownOf(k);
+            owns.def = q;
+            delete owns[k];
+            save('own', owns);
+            ui(1);
+            draw();
+            toast('Every song starts with these now');
+          },
+        },
+        {
+          h: 'Back to standard',
+          s: ownT(OWN0),
+          act: 1,
+          go: () => {
+            owns[k] = { ...OWN0 };
+            save('own', owns);
+            ui(1);
+            draw();
+          },
+        },
+      ];
+    },
+  });
+  const ownL = (k, name, f, lv, d) => ({
+    h: 'Change my own steps',
+    s: ownT(ownOf(k)),
+    go: () => {
+      opt.diff = 4;
+      save1();
+      go(ownS(k, name, f, lv, d));
+    },
+  });
   const diffs = (f, k, d) =>
     DN.map((n, i) => {
       const q = stOf(i, k, d);
       return {
         h: n,
         s: q
-          ? `${q.presses} presses, up to ${q.peak} a second`
-          : ['Fewer presses', 'More presses', 'Busy', 'Every note it can find'][i],
+          ? `${lvT(q)}. ${q.presses} presses, up to ${q.peak} a second`
+          : ['Fewer presses', 'More presses', 'Busy', 'Every note it can find', 'You decide what comes'][i],
         v: score(GAMES[cur], k, i) || '▶',
         go: f,
       };
@@ -7928,7 +8159,10 @@
           car: i,
           lock,
           h: `${i + 1}. ${nm}`,
-          s: c.nw.length ? 'New: ' + c.nw.map((m) => MOVN[m]).join(', ') : c.two.length ? 'Singles and doubles' : 'Single moves',
+          s:
+            lvT(stats(g, c.lv, c.df, undefined, i)) +
+            '. ' +
+            (c.nw.length ? 'New: ' + c.nw.map((m) => MOVN[m]).join(', ') : c.two.length ? 'Singles and doubles' : 'Single moves'),
           v: car.done[i] ? stars(car.done[i]) : lock ? 'Locked' : '▶',
           go: () => (lock ? toast(`First finish ${n + 1}. ${g.lv[CAREER[n].lv][0]}`) : carPlay(i)),
           card: () => {
@@ -8089,7 +8323,7 @@
     rule: [
       'the rules',
       'Failing, speeds, zoom, spacing, doubles, timing, help',
-      ['fail', 'spd', 'zoom', 'gap', 'dbl', 'jump', 'feet', 'rate', 'tight', 'noex', 'help'],
+      ['fail', 'spd', 'zoom', 'gap', 'dbl', 'jump', 'foot', 'rate', 'tight', 'noex', 'help'],
     ],
     look: ['looks and sounds', 'Effects, camera, opening, volume, sounds', ['calm', 'cam', 'song', 'opn', 'vol', 'sfx', 'dogfx']],
   };
@@ -8248,24 +8482,69 @@
     ui(0);
     if (!top1()?.vol) toast('Volume ' + opt.vol + '%', 1200);
   }
-  const onRate = () => top1()?.vol === 'rate';
-  function setRate(v) {
-    opt.rate = clamp(Math.round(v / 5) * 5, 50, 150);
-    save1();
-    showVol();
-    ui(0);
-  }
-  const nudge = (d) => (onRate() ? setRate((opt.rate || 100) + d) : setVol(d)),
-    grab = (f) => (onRate() ? setRate(50 + 100 * clamp(f)) : setVol(0, Math.round(clamp(f) * 20) * 5));
+  /* one slider for the volume, the song speed and the number of steps */
+  const SLD = {
+    vol: {
+      lo: 0,
+      hi: 100,
+      st: 5,
+      n: 'Volume',
+      get: () => opt.vol ?? 100,
+      set: (v) => setVol(0, v),
+      f: (v) => v + '%',
+      up: 'louder',
+      dn: 'quieter',
+    },
+    rate: {
+      lo: 50,
+      hi: 150,
+      st: 5,
+      n: 'Song speed',
+      get: () => opt.rate || 100,
+      set: (v) => {
+        opt.rate = v;
+        save1();
+      },
+      f: (v) => v + '%',
+      up: 'faster',
+      dn: 'slower',
+    },
+    own: {
+      lo: 0.5,
+      hi: 6,
+      st: 0.25,
+      n: 'Steps a second',
+      get: () => ownOf(ownK).a,
+      set: (v) => setOwn(ownK, { a: v }),
+      f: (v) => v,
+      up: 'more',
+      dn: 'fewer',
+    },
+  };
+  const sld = () => SLD[top1()?.vol],
+    slide = (v) => {
+      const s = sld();
+      s.set(clamp(Math.round(v / s.st) * s.st, s.lo, s.hi));
+      showVol();
+      ui(0);
+    },
+    nudge = (d) => {
+      const s = sld();
+      slide(s.get() + Math.sign(d) * s.st);
+    },
+    grab = (f) => {
+      const s = sld();
+      slide(s.lo + (s.hi - s.lo) * clamp(f));
+    };
   function showVol() {
-    const q = onRate(),
-      v = q ? opt.rate || 100 : (opt.vol ?? 100);
-    $('vfill').style.height = (q ? v - 50 : v) + '%';
-    $('vnum').textContent = v + '%';
+    const s = sld() || SLD.vol,
+      v = s.get();
+    $('vfill').style.height = (100 * (v - s.lo)) / (s.hi - s.lo) + '%';
+    $('vnum').textContent = s.f(v);
     $('vbar').setAttribute('aria-valuenow', v);
-    $('vbar').setAttribute('aria-label', q ? 'Song speed' : 'Volume');
-    $('vup1').textContent = q ? '▲ faster' : '▲ louder';
-    $('vdn1').textContent = q ? '▼ slower' : '▼ quieter';
+    $('vbar').setAttribute('aria-label', s.n);
+    $('vup1').textContent = '▲ ' + s.up;
+    $('vdn1').textContent = '▼ ' + s.dn;
   }
   const nud = (v) => () => {
     opt.off = clamp(opt.off + v, -150, 250);
@@ -8343,10 +8622,10 @@
           ]
         : []),
       val(
-        'Easy footing',
-        opt.feet ? 'Arrows follow each other comfortably' : 'Any arrow after any other',
-        on(opt.feet),
-        cyc('feet', 2),
+        'Footing',
+        opt.foot ? OWNFS[opt.foot - 1] : 'Easy at first, trickier in harder songs',
+        opt.foot ? FTN[opt.foot - 1] : 'Auto',
+        cyc('foot', 4),
       ),
       speedL(),
       val(
@@ -9663,6 +9942,9 @@
       return ac;
     },
     far,
+    setOwn,
+    ownOf,
+    levelOf,
     get lab() {
       return lab;
     },
