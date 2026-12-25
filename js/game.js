@@ -695,12 +695,20 @@
       feet: 1,
       dogfx: 1,
       rate: 100,
-      fail: 0,
+      fail: 1,
       calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
       off: 0,
       diff: 0,
+      ver: 2,
     },
-    opt = { ...OPT0, ...load('opt', {}) }; // the standard settings, and those of the player
+    opt = {
+      ...OPT0,
+      ...((o) => {
+        if (o.ver !== 2 && !o.fail) delete o.fail;
+        return { ...o, ver: 2 };
+      })(load('opt', {})),
+    }; // ver 2: playing to the end became the standard, also for who still had the old one
+  // // the standard settings, and those of the player
   const best = load('best2', {}),
     taught = load('taught', {});
   let bind = load('bind', {});
@@ -2182,7 +2190,7 @@
         if (r.kind === 'prev') preview();
         else run = carry(newRun(r.g, r.lv, r.df, 'demo'));
       } else if (r.kind === 'prac' && !r.g.free) levels();
-      else if (r.broke && !r.dead) collapse(r);
+      else if ((r.broke || (opt.fail === 1 && r.life <= 0)) && !r.dead) collapse(r);
       else finish(r);
     }
     return b;
@@ -2472,7 +2480,8 @@
     });
   }
   /* ---------- life, failing and the punchy bits ---------- */
-  const FAILN = ['On', 'At the end', 'Off'],
+  /* the four ways to fail, as in Project OutFox: 0 Immediate, 1 EndOfSong (the standard), 2 Off, 3 ImmediateContinue */
+  const FAILN = ['Right away', 'At the end', 'Off', 'No way back'],
     MILE = [
       [10, 'Nice'],
       [25, 'Great'],
@@ -2495,6 +2504,11 @@
     CONF = ['#ff3d5e', '#ffd23f', '#2f8bff', '#59cfc0', '#ff9fc4', '#fff'];
   function heal(r, v) {
     if (r.demo || r.broke) return;
+    if (r.life <= 0 && opt.fail === 1) {
+      if (r.streak < 5) return;
+      r.back = 1;
+      r.pop.push({ b: beat(r) + 0.01, t: "You're back!", q: 1 });
+    } // an empty bar fills again after five good ones in a row
     r.life = min(1, r.life + v);
     log(r);
   }
@@ -2664,8 +2678,12 @@
     if (r.broke) return;
     r.life = max(0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11][r.df]) * k);
     log(r);
-    if (r.life <= 0 && opt.fail < 2) {
-      if (opt.fail === 1) {
+    if (r.life <= 0 && opt.fail === 1) {
+      r.back = 0;
+      return;
+    }
+    if (r.life <= 0 && opt.fail !== 2) {
+      if (opt.fail === 3) {
         r.broke = 1;
         r.pop.push({ b: beat(r), t: 'Failed', q: 0 });
         return;
@@ -2799,7 +2817,7 @@
   function hudLife(r, b) {
     if (b < r.main - 4 || r.les) return;
     const cap = b < r.main - 0.5 && r.cap;
-    if (opt.fail < 2 && !cap) {
+    if (opt.fail !== 2 && !cap) {
       const w = 400,
         x = 640 - w / 2,
         y = hy() - 56,
@@ -2826,6 +2844,8 @@
         }
         C.restore();
       }
+      if (v <= 0 && opt.fail === 1 && !r.dead)
+        txt(max(1, 5 - r.streak) + ' in a row to come back', 640, y + 12, 18, '#fff', 'center', 'Outfit,sans-serif', 800);
       if (r.broke && !r.dead) txt('Failed. Play on!', 640, y + 12, 18, '#fff', 'center', 'Outfit,sans-serif', 800);
     }
     if (r.streak >= 5) {
@@ -2885,7 +2905,9 @@
       txt(SOLO ? 'The dog needs a nap' : 'That was one miss too many', 640, 336, 38, SOLO ? '#27408b' : '#fff', 'center', FONT);
       txt(
         r.deadB >= r.end
-          ? 'The life bar ran out on the way'
+          ? opt.fail === 1
+            ? 'The life bar was empty at the end'
+            : 'The life bar ran out on the way'
           : 'You made it through ' +
               Math.round(100 * (r.g.free ? r.g.prog(r) : clamp((r.deadB - r.main) / (r.end - r.main)))) +
               '%',
@@ -7299,9 +7321,19 @@
     L: () => [
       val(
         'Failing',
-        ['An empty life bar ends the song', 'Play to the end, then pass or fail', 'No life bar'][opt.fail],
+        [
+          'An empty life bar ends the song',
+          'Only if the life bar is empty when the song ends',
+          'You always pass, there is no life bar',
+          'An empty life bar is a fail, but you play on',
+        ][opt.fail],
         FAILN[opt.fail],
-        cyc('fail', 3),
+        () => {
+          opt.fail = [3, 2, 0, 1][opt.fail];
+          save1();
+          ui(1);
+          draw();
+        },
       ),
       ...(SOLO
         ? [
@@ -7771,7 +7803,7 @@
       verdict = failed ? 'Failed' : won ? 'You beat the tortoise' : 'The tortoise wins';
       line = `${title}, ${DN[r.df]}. ${failed ? Math.round(r.s.x) + ' of ' + r.s.len + ' m' : r.s.len + ' m in ' + t.toFixed(1) + ' s, the tortoise took ' + r.s.rv.toFixed(1) + ' s'}.`;
     } else {
-      if (!failed && opt.fail < 3 && r.rate >= 1) {
+      if (!failed && r.rate >= 1) {
         rec = old === undefined || pct > old;
         if (rec) best[kk] = Math.floor(pct);
       }
@@ -7788,7 +7820,7 @@
               : gr === 'B'
                 ? 'Nicely done'
                 : 'Cleared';
-      line = `${title}${sng && !sng.own ? ' by ' + sng.artist : ''}, ${lvN}${r.rate !== 1 ? ', at ' + Math.round(r.rate * 100) + '% speed' : ''}.`;
+      line = `${title}${sng && !sng.own ? ' by ' + sng.artist : ''}, ${lvN}${r.rate !== 1 ? ', at ' + Math.round(r.rate * 100) + '% speed' : ''}.${r.back && !failed ? ' Your life bar was empty, and you came back!' : ''}`;
       const e = [...r.errs].sort((a, b) => a - b),
         md = e.length ? Math.round(e[e.length >> 1] * 200) * 5 : 0;
       if (e.length >= 6) {
@@ -7825,10 +7857,9 @@
     const L = [[0, 0.5], ...r.lh, [r.lh.length ? r.lh[r.lh.length - 1][0] : 0, r.life]],
       W = 300,
       Hh = 92;
-    graph =
-      opt.fail < 2 || r.lh.length
-        ? `<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Life during the song"><polygon points="0,${Hh} ${L.map(([x, y]) => `${(x * W).toFixed(1)},${((1 - y) * (Hh - 6) + 3).toFixed(1)}`).join(' ')} ${(L[L.length - 1][0] * W).toFixed(1)},${Hh}"/></svg><span>Life during the song</span>`
-        : '';
+    graph = r.lh.length
+      ? `<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Life during the song"><polygon points="0,${Hh} ${L.map(([x, y]) => `${(x * W).toFixed(1)},${((1 - y) * (Hh - 6) + 3).toFixed(1)}`).join(' ')} ${(L[L.length - 1][0] * W).toFixed(1)},${Hh}"/></svg><span>Life during the song</span>`
+      : '';
     const cred =
         sng && !sng.own
           ? `Music: ${esc(sng.name)} by ${esc(sng.artist)}, ${esc(sng.lic || '')}. Thank you!${sng.link ? ` <a href="${esc(sng.link)}" target="_blank" rel="noopener">Hear more from them</a>` : ''}`
