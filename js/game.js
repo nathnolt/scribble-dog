@@ -2072,9 +2072,6 @@
     juice(r, n, b, q);
     chime(r, q);
   }
-  /* a move takes time. Doing one for fun costs nothing, but the dog cannot start the next one until it is done */
-  const LOCK = [0.3, 0.34, 0.36, 0.3],
-    STILL = ['Still barking', 'Still digging', 'Still in the air', 'Still poking'];
   function miss(r, n) {
     n.hit = -1;
     if (n.live) {
@@ -2082,7 +2079,7 @@
       hurt(r);
     }
     r.streak = 0;
-    r.pop.push({ b: n.b, t: n.late ?? 'Miss', q: 0 });
+    r.pop.push({ b: n.b, t: 'Miss', q: 0 });
     r.g.miss(r, n);
   }
   const slip = (r, n, b) => {
@@ -2108,17 +2105,10 @@
       slip(r, c, b);
       return;
     }
-    if ((r.busy || 0) > t) {
-      if (c) c.late = STILL[r.busyD];
-      return;
-    }
     if (!c || (c.pair ? !c.pair.includes(dir) : c.dir < 4 && c.dir !== dir)) {
-      r.busy = t + LOCK[r.df];
-      r.busyD = dir;
-      if (c) c.late = STILL[dir];
-      r.g.stray(r, dir, b, LOCK[r.df]);
+      r.g.stray(r, dir, b, 0.3);
       return;
-    }
+    } // a loose press never costs anything and never blocks the next one
     if (c.dir === JUMP && opt.jump) {
       if (c.first && c.first[0] !== dir && b - c.first[1] < jw(c) / r.spb) judge(r, c, (b + c.first[1]) / 2, dir);
       else {
@@ -2694,10 +2684,11 @@
   }
   function hudLife(r, b) {
     if (b < r.main - 4 || r.les) return;
-    if (opt.fail < 2) {
+    const cap = b < r.main - 0.5 && r.cap;
+    if (opt.fail < 2 && !cap) {
       const w = 400,
         x = 640 - w / 2,
-        y = Y0 + 28,
+        y = hy() - 56,
         v = r.life,
         lo = v < 0.25,
         p = lo ? 0.5 + 0.5 * sin(now() * 9) : 1;
@@ -2725,13 +2716,13 @@
     }
     if (r.streak >= 5) {
       const u = clamp(1 - (now() - (r.last2 || 0)) / 0.14),
-        x = X1 - 120,
-        y = Y0 + 150;
+        x = X1 - 110,
+        y = hy() - 74;
       wavy(
         String(r.streak),
         x,
         y,
-        62 + 20 * u + min(24, r.streak * 0.2),
+        54 + 16 * u + min(14, r.streak * 0.12),
         r.streak >= 25 ? b : 0,
         (i) => (r.streak >= 25 ? hue(b * 60 + i * 50, 95, 62) : '#fff'),
         SOLO ? '#27408b' : INK,
@@ -2741,16 +2732,16 @@
       C.lineWidth = 7;
       C.lineJoin = 'round';
       C.strokeStyle = SOLO ? '#fdfdf9' : INK;
-      C.strokeText('combo', x, y + 54);
-      txt('combo', x, y + 54, 22, SOLO ? '#27408b' : '#fff', 'center', 'Outfit,sans-serif', 800);
+      C.strokeText('combo', x, y + 50);
+      txt('combo', x, y + 50, 22, SOLO ? '#27408b' : '#fff', 'center', 'Outfit,sans-serif', 800);
     }
     const m = r.mile;
     if (m) {
       const u = (now() - m.t) / 1.7;
       if (u < 1) {
         C.globalAlpha = clamp((1 - u) * 4);
-        const z = 40 + 64 * ease(u * 5);
-        wavy(m.w + '!', 640, 250 - 30 * u, z, b, (i) => hue(i * 32 + now() * 240, 95, 64), SOLO ? '#27408b' : INK);
+        const z = 24 + 30 * ease(u * 5);
+        wavy(m.w + '!', 985, hy() - 52 - 8 * u, z, b, (i) => hue(i * 32 + now() * 240, 95, 64), SOLO ? '#27408b' : INK);
         C.globalAlpha = 1;
       }
     }
@@ -2799,6 +2790,8 @@
   let zoom = 640; // visible height: the step bar only takes room while it is teaching
   const helping = (r) => r.help && !r.demo && mode === 'play',
     barOn = (r) => helping(r) || (r.les && !r.demo && mode === 'play'); // barOn: the room for the bar stays during the whole lesson, so the picture does not shift
+  /* everything to read is below the ground, because the bees and balloons need the sky */
+  const hy = () => min(Y1, zoom);
   function hud(r, b) {
     const live = mode === 'play';
     /* one fade when the arrows go away, one when they come back for the next move. In between nothing gives the timing away */
@@ -2845,7 +2838,7 @@
     C.fillStyle = '#fff';
     C.fillRect(X0, Y0, (X1 - X0) * clamp(r.g.prog ? r.g.prog(r) : (b - r.main) / (r.end - r.main)), 8);
     const pr = b < r.main - 4;
-    rr(X0 + 24, Y0 + 24, 250, 76, 16, SOLO ? '#27408b' : '#1b1418');
+    rr(X0 + 24, hy() - 94, 250, 76, 16, SOLO ? '#27408b' : '#1b1418');
     txt(
       pr
         ? 'Practice'
@@ -2855,7 +2848,7 @@
               .padStart(7, '0')
               .replace(/(\d)(\d{3})(\d{3})$/, '$1 $2 $3'),
       X0 + 44,
-      Y0 + 50,
+      hy() - 68,
       28,
       '#fff',
       'left',
@@ -2863,7 +2856,7 @@
     txt(
       pr ? 'Enter to skip' : r.song ? r.song.name.slice(0, 24) : r.g.lv[r.lv][0],
       X0 + 44,
-      Y0 + 82,
+      hy() - 36,
       19,
       '#d3c6cc',
       'left',
@@ -2874,11 +2867,11 @@
       C.font = '600 27px Outfit,sans-serif';
       const w = max(C.measureText(cap).width, 200) + 52,
         h = r.sub ? 88 : 60;
-      if (r.g.ink) rr(651 - w / 2, Y0 + 20, w + 8, h + 8, 19, r.g.ink);
-      rr(655 - w / 2, Y0 + 24, w, h, 16, '#fff');
-      txt(cap, 655, Y0 + 56, 27, INK, 'center', 'Outfit,sans-serif', 600);
+      if (r.g.ink) rr(651 - w / 2, hy() - 22 - h, w + 8, h + 8, 19, r.g.ink);
+      rr(655 - w / 2, hy() - 18 - h, w, h, 16, '#fff');
+      txt(cap, 655, hy() + 14 - h, 27, INK, 'center', 'Outfit,sans-serif', 600);
       if (r.sub) {
-        txt(r.sub, 655, Y0 + 90, 20, r.ph ? '#c2183b' : '#5b4852', 'center', 'Outfit,sans-serif', 600);
+        txt(r.sub, 655, hy() + 48 - h, 20, r.ph ? '#c2183b' : '#5b4852', 'center', 'Outfit,sans-serif', 600);
       }
     }
     const k = r.main - b;
@@ -3166,9 +3159,10 @@
         tight = g[Math.floor(g.length * 0.06)] || 1;
       r.s.px = SPD[opt.spd] || clamp(175 / tight, 470, df === 3 ? 1080 : 820);
     },
-    /* any move may be made at any time. It just takes a while */
+    /* any move may be made at any time. A move that was right is always shown to the end */
     stray(r, d, b, secs) {
-      r.s.act = { b, sh: [d], du: secs / r.spb };
+      const o = r.s.act;
+      if (!(o?.ok && b - o.b < o.du)) r.s.act = { b, sh: [d], du: secs / r.spb };
       dull(r);
     },
     init(r) {
@@ -7613,7 +7607,7 @@
     const alone = ['wiz', 'cal', 'tap'].includes(mode),
       b = !alone && run ? tick(run) : 0,
       wide = alone || (run && barOn(run));
-    zoom += ((wide ? 720 : 630) - zoom) * 0.08;
+    zoom += ((wide ? 814 : 690) - zoom) * 0.08;
     const s = min((w / 1280) * (wide ? 1 : 1.06), h / zoom) || 0.1;
     X0 = 640 - w / s / 2;
     X1 = 640 + w / s / 2;
