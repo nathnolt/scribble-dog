@@ -10171,8 +10171,50 @@
           go: () => (op ? go(chapS(c)) : toast(`First finish ${carNm(i - TIERS + PASS)}`)),
         });
       });
-      return o.concat(slidersL({ lv: CAREER[max(0, n)].lv }));
+      return o.concat(slidersL({ lv: CAREER[max(0, n)].lv }), carResetL());
     },
+  });
+  /* start the career over. The marker that the old career was taken over stays, or it would open the same chapters again */
+  const carAny = () => [car.done, car.pct, car.skip].some((l) => l.some(Boolean)) || Object.keys(car.seen).length > 0;
+  function carReset() {
+    car.done = [];
+    car.pct = [];
+    car.skip = [];
+    car.seen = {};
+    carTest = -1;
+    carSave();
+    for (const k in best) if (k.startsWith(ribbon.id + '.car2.')) delete best[k];
+    save('best2', best);
+  }
+  const carResetL = () => ({
+    h: 'Reset career',
+    s: carAny() ? 'Start again from the first chapter' : 'Nothing to reset yet',
+    act: 1,
+    go: () =>
+      carAny()
+        ? go({
+            t: 'Reset career?',
+            sub: 'This cannot be undone',
+            still: 1,
+            L: () => [
+              { h: 'No, keep it', s: 'Nothing changes', go: leave },
+              {
+                h: 'Yes, reset career',
+                s: 'Chapters, stars and career scores are gone',
+                act: 1,
+                go: () => {
+                  carReset();
+                  ui(1);
+                  nav.pop();
+                  const t = top1();
+                  if (t.t === 'Career') t.i = 0;
+                  draw();
+                  toast('Career starts from the beginning again');
+                },
+              },
+            ],
+          })
+        : toast('Nothing to reset yet'),
   });
   const chapS = (c) => {
     const i = c * TIERS;
@@ -10329,6 +10371,7 @@
       { h: 'Looks and sounds', s: 'Camera, effects, sounds of the presses, full screen', go: () => go(lookS()) },
       ...(SOLO ? [{ h: 'Song lab', s: 'Debug: see the beats and why there is a step', go: () => openLab() }] : []),
       resetL(['ctl', 'rule', 'look'], 'all settings', 'Songs, scores and Career stay'),
+      ...(SOLO ? [carResetL()] : []),
     ],
   });
   const ctlS = () => ({
