@@ -728,8 +728,10 @@
     taught.dog4 = 1;
     save('taught', taught);
   } // Scribble dog has new moves to learn
+  const dfN = (r) =>
+    r.own?.mix ? 'practice: ' + r.own.name.toLowerCase() + ', ' + DIFN[+r.own.id.slice(-1)].toLowerCase() : DN[r.df];
   const DN = ['Easy', 'Normal', 'Hard', 'Expert', 'My own'],
-    TEMPO = [0.9, 1, 1.1, 1.22, 1];
+    TEMPO = [0.9, 1, 1.1, 1.22, 1, 1];
   const flash = [-9, -9, -9, -9],
     now = () => performance.now() / 1000;
   /* ---------- instruments: everything is synthesised ---------- */
@@ -1793,7 +1795,7 @@
       df = cs.df;
     }
     const L0 = g.lv[lv] || g.lv[0],
-      own = df === 4 && !cs ? ownOf(ownKey(song, lv)) : null,
+      own = cs ? null : df === 5 ? drillR(drillOf()) : df === 4 ? ownOf(ownKey(song, lv)) : null,
       rate = song ? song.rate || 1 : rateNow(),
       bpm = song ? song.bpm : Math.round(L0[4] * (cs ? cs.tempo : TEMPO[df])) * rate;
     const r = {
@@ -1825,6 +1827,7 @@
       car: car1,
       cs,
       own,
+      oid: own ? JSON.stringify(own) : '',
       ft: own ? own.f : opt.foot ? opt.foot - 1 : cs ? (cs.i < 14 ? 0 : cs.i < 20 ? 1 : 2) : [0, 0, 1, 2][df] || 0,
       rate,
       mus: song
@@ -2260,7 +2263,7 @@
       car1,
       opt.foot,
       song ? song.rate : opt.rate,
-      df === 4 ? ownId(ownOf(ownKey(song, lv))) : 0,
+      df === 4 ? ownId(ownOf(ownKey(song, lv))) : df === 5 ? drillR(drillOf())?.id : 0,
     ].join('|');
     if (statC[k]) return statC[k];
     const r = newRun(g, lv, df, 'stat', song, car1),
@@ -2708,7 +2711,7 @@
     r.dmg = min(5, (r.dmg || 0) + 1);
     if (ac) aww(ac.currentTime);
     if (r.broke) return;
-    r.life = max(0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11, 0.07][r.df]) * k);
+    r.life = max(0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11, 0.07, 0.045][r.df]) * k);
     log(r);
     if (r.life <= 0 && opt.fail === 1) {
       r.back = 0;
@@ -3009,7 +3012,7 @@
     rr(X0 + 24, hy() - 94, 250, 76, 16, SOLO ? '#27408b' : '#1b1418');
     txt(
       pr
-        ? 'Practice'
+        ? 'Get ready'
         : r.g.score
           ? r.g.score(r)
           : String(Math.round(earned(r) * 1e6))
@@ -3268,6 +3271,7 @@
       this.lay(r, c, m);
     },
     lay(r, l, m) {
+      if (r.own?.mix) return this.steps(r, drillNotes(r, l, m));
       const df = r.df,
         cs = r.cs,
         o = r.own,
@@ -3387,7 +3391,14 @@
         no('on');
         keep.push(n);
       });
-      keep.sort((a, b) => a.b - b.b);
+      this.steps(
+        r,
+        keep.sort((a, b) => a.b - b.b),
+      );
+    },
+    steps(r, keep) {
+      const df = r.df,
+        cs = r.cs;
       easyFeet(r, keep, r.ft).forEach((d, i) =>
         this.add(r, keep[i].b, d.length > 1 ? 0 : d[0], d.length > 1 ? PR.find((p) => p.includes(d[0]) && p.includes(d[1])) : 0),
       );
@@ -5500,11 +5511,30 @@
   /* choose the panels for a list of moments {t, pair}. Chance decides between ways that are about equally comfortable */
   function easyFeet(r, keep, ft = 0) {
     const c = r.cs,
-      K = FTK[ft],
+      o = r.own || {},
+      K = { ...FTK[ft], ...o.K },
       one = c ? c.one : [L, D, U, R],
-      two = c ? c.two : PR,
+      two = c ? c.two : o.two || PR,
       few = one.length < 3,
       flat = (d) => (d.includes(L) && d.includes(R) ? 0 : d.includes(U) && d.includes(D) ? 0.35 : 0.75);
+    if (o.rep) {
+      // groups of the same arrow: the feet walk from group to group
+      const G = [];
+      for (const n of keep) {
+        const g = G[G.length - 1];
+        if (!g || n.pair || g[0].pair || g.length >= g.m) {
+          const q = [n];
+          q.m = o.rep[0] + Math.floor(r.R() * (o.rep[1] - o.rep[0] + 1));
+          G.push(q);
+        } else g.push(n);
+      }
+      const h = easyFeet(
+        { ...r, own: { ...o, rep: 0 } },
+        G.map((g) => g[0]),
+        ft,
+      );
+      return G.flatMap((g, i) => g.map(() => h[i]));
+    }
     const w = walkFeet(
       keep.map((n) => ({
         t: n.t,
@@ -5571,6 +5601,307 @@
     owns[k] = { ...ownOf(k), ...o };
     save('own', owns);
   }
+  /* ---------- practice: one thing at a time ----------
+   Every section trains one thing, and has five difficulties that are only about that thing. Then you pick the song.
+   mix: how many notes there are in a beat: on the beat, between two beats (eighths), and the quick ones (sixteenths)
+   d: a double every so many beats, pg: the room around it in seconds, f: footing, K: what the feet should do more (minus) or less (plus)
+   rep: the same arrow this many times in a row, at least and at most */
+  const DIFN = ['Very easy', 'Easy', 'Medium', 'Hard', 'Very hard'];
+  const DRILLS = {
+    half: [
+      'Half notes',
+      'Every other beat, with time to walk',
+      [
+        ['One press in a bar', { mix: [0.25, 0, 0] }],
+        ['Two in some bars', { mix: [0.375, 0, 0] }],
+        ['Always two in a bar', { mix: [0.5, 0, 0] }],
+        ['Always two, sometimes you turn sideways', { mix: [0.5, 0, 0], f: 1 }],
+        ['Always two, with a double now and then', { mix: [0.5, 0, 0], f: 1, d: 8, pg: 0.5 }],
+      ],
+    ],
+    quarter: [
+      'Quarter notes',
+      'On the beat',
+      [
+        ['Half of the beats', { mix: [0.5, 0, 0] }],
+        ['Two beats out of three', { mix: [0.66, 0, 0] }],
+        ['Most beats', { mix: [0.82, 0, 0] }],
+        ['Every single beat', { mix: [1, 0, 0] }],
+        ['Every beat, and you turn sideways', { mix: [1, 0, 0], f: 1 }],
+      ],
+    ],
+    eighth: [
+      'Eighth notes',
+      'Twice as quick: also between the beats',
+      [
+        ['One every two bars', { mix: [0.75, 0.125, 0] }],
+        ['One in every bar', { mix: [0.88, 0.25, 0] }],
+        ['Two in every bar', { mix: [1, 0.5, 0] }],
+        ['Three in every bar', { mix: [1, 0.75, 0] }],
+        ['All of them, without a stop', { mix: [1, 1, 0] }],
+      ],
+    ],
+    off: [
+      'Off the beat',
+      'Between the beats, when nothing is on the beat',
+      [
+        ['Now and then', { mix: [0.75, 0.2, 0], off: 1 }],
+        ['Once in a bar', { mix: [0.7, 0.3, 0], off: 1 }],
+        ['As much between as on the beat', { mix: [0.5, 0.5, 0], off: 1 }],
+        ['Mostly between the beats', { mix: [0.25, 0.75, 0], off: 1 }],
+        ['Only between the beats', { mix: [0, 1, 0], off: 1 }],
+      ],
+    ],
+    sixteenth: [
+      'Sixteenth notes',
+      'Four in a beat. Pick a slow song first',
+      [
+        ['One every two bars', { mix: [1, 0.25, 0.125] }],
+        ['One in every bar', { mix: [1, 0.4, 0.25] }],
+        ['Two in every bar', { mix: [1, 0.6, 0.5] }],
+        ['One in every beat', { mix: [1, 0.8, 1] }],
+        ['All of them, without a stop', { mix: [1, 1, 2] }],
+      ],
+    ],
+    double: [
+      'Doubles',
+      'Two arrows at the same time',
+      [
+        ['Every four bars, only ◀ ▶', { mix: [0.5, 0, 0], d: 16, pg: 0.7, two: [[L, R]] }],
+        [
+          'Every two bars, ◀ ▶ and ▲ ▼',
+          {
+            mix: [0.6, 0, 0],
+            d: 8,
+            pg: 0.55,
+            two: [
+              [L, R],
+              [U, D],
+            ],
+          },
+        ],
+        ['Every bar, all pairs', { mix: [0.75, 0, 0], d: 4, pg: 0.36 }],
+        ['Every other beat', { mix: [0.75, 0, 0], d: 2, pg: 0.36 }],
+        ['One after the other', { mix: [1, 0, 0], d: 1, pg: 0.24 }],
+      ],
+    ],
+    after: [
+      'After a double',
+      'Where the next arrow comes',
+      [
+        ['Always under one of your feet', { mix: [0.75, 0, 0], d: 8, pg: 0.5, K: { a: 6 } }],
+        ['Sometimes somewhere else', { mix: [0.75, 0, 0], d: 8, pg: 0.5, K: { a: 0.3 } }],
+        ['Mostly somewhere else', { mix: [0.75, 0, 0], d: 8, pg: 0.45, K: { a: -1.2 } }],
+        ['Mostly somewhere else, in every bar', { mix: [0.85, 0, 0], d: 4, pg: 0.36, K: { a: -2 } }],
+        ['The same, with quicker notes', { mix: [1, 0.4, 0], d: 4, pg: 0.24, f: 1, K: { a: -2.4 } }],
+      ],
+    ],
+    foot: [
+      'Footing',
+      'What your feet have to do',
+      [
+        ['They stay close to each other', { mix: [0.6, 0, 0] }],
+        ['They stay close, with more presses', { mix: [0.8, 0, 0] }],
+        ['You turn sideways', { mix: [0.85, 0, 0], f: 1, K: { t: -0.55, r: 0.5 } }],
+        ['You turn sideways, a bit quicker', { mix: [1, 0.3, 0], f: 1, K: { t: -0.6, r: 0.4 } }],
+        ['Crossed legs, if you keep switching feet', { mix: [1, 0.3, 0], f: 2, K: { x: -2.9, r: 0.3 } }],
+      ],
+    ],
+    repeat: [
+      'Repeated arrows',
+      'The same arrow again and again',
+      [
+        ['Two times', { mix: [0.66, 0, 0], rep: [2, 2] }],
+        ['Two or three times', { mix: [0.82, 0, 0], rep: [2, 3] }],
+        ['Three or four times', { mix: [1, 0, 0], rep: [3, 4] }],
+        ['Three or four times, with eighths', { mix: [1, 0.4, 0], rep: [3, 4] }],
+        ['Up to six times, with more eighths', { mix: [1, 0.75, 0], rep: [4, 6] }],
+      ],
+    ],
+  };
+  const RHY = ['half', 'quarter', 'eighth', 'off', 'sixteenth'],
+    drillOf = () => {
+      for (let i = nav.length; i--;) if (nav[i].drill) return nav[i].drill;
+      return null;
+    },
+    curDf = () => (drillOf() ? 5 : opt.diff);
+  const drillN = (q) =>
+      q.ids.length === 1 ? DRILLS[q.ids[0]][0] : q.ids.map((k, i) => (i ? DRILLS[k][0].toLowerCase() : DRILLS[k][0])).join(', '),
+    drillT = (q) => q.ids.map((k) => DRILLS[k][2][q.i][0]);
+  /* several sections together: the rhythms add up, and the rest is laid over them */
+  function drillR(q) {
+    if (!q) return null;
+    const R = q.ids.map((k) => [k, DRILLS[k][2][q.i][1]]),
+      rh = R.filter((x) => RHY.includes(x[0])),
+      M = (rh.length ? rh : R).map((x) => x[1].mix),
+      o = { mix: [0, 1, 2].map((i) => Math.max(...M.map((m) => m[i]))), f: 0, K: {}, name: drillN(q), id: q.ids.join('+') + q.i };
+    const has = (k) => q.ids.includes(k);
+    o.half = has('half') && !has('quarter') && !has('off') && !has('sixteenth') ? 1 : 0;
+    if (o.half) o.mix[0] = DRILLS.half[2][q.i][1].mix[0];
+    if (has('off') && !has('quarter') && !has('sixteenth') && !has('half')) {
+      o.off = 1;
+      if (has('eighth')) {
+        o.off = 0;
+        o.mix[0] = DRILLS.eighth[2][q.i][1].mix[0];
+      }
+    }
+    for (const [, x] of R) {
+      if (x.d) {
+        o.d = min(o.d || 99, x.d);
+        o.pg = min(o.pg || 9, x.pg);
+      }
+      if (x.two) o.two = x.two;
+      if (x.rep) o.rep = x.rep;
+      o.f = max(o.f, x.f || 0);
+      Object.assign(o.K, x.K);
+    }
+    return o;
+  }
+  /* picks the notes. The loudest of every kind come first, spread evenly. Where the song itself is silent on a beat, a soft one may still be used,
+   so that you really get what you want to practise, exactly in time */
+  function drillNotes(r, l, m) {
+    const o = r.own,
+      pg = o.mix[1] > 0.3 ? min(o.pg || 9, max(0.15, r.spb * r.rate * 0.48)) : o.pg,
+      at = new Set(l.map((n) => n.b.toFixed(2))),
+      s = r.song,
+      lm = s ? [...s.lo].sort((a, b) => a - b)[s.lo.length >> 1] || 1 : 1,
+      n = Math.floor(r.end - m),
+      sw = r.mus.sw || 0;
+    for (let i = s ? 4 : 0; i < n - (s ? 2 : 0); i++) {
+      if (s && s.lo[i] < lm * 0.2) continue;
+      const g = s ? (i - s.bar + 8) % 4 : i % 4;
+      for (const [u, k] of [
+        [0, g],
+        [0.5, 5],
+        [0.25 + sw / 4, 9],
+        [0.75 + sw / 4, 9],
+      ])
+        if (!at.has((m + i + u).toFixed(2))) l.push({ b: m + i + u, e: 0.02, g: k });
+    }
+    const kind = (n) => (n.g < 4 ? 0 : n.g === 5 ? 1 : 2),
+      beat = (n) => Math.floor(n.b - m + 0.001),
+      RK = [0, 6, 3, 5, 1, 7, 2, 4],
+      keep = [],
+      cnt = [new Map(), new Map(), new Map()];
+    for (const n of l) {
+      n.t = tOf(r, n.b) * r.rate;
+      n.k = kind(n);
+      n.u = beat(n);
+      n.o = n.e + (n.k === 0 ? [1.2, 0, 0.7, 0.2][n.g] * (o.half ? 3 : 1) : 0) - RK[n.u % 8] * 0.02;
+    }
+    if (o.d) {
+      const down = [...new Set(l.filter((n) => n.g === 0).map((n) => n.b))].sort((a, b) => a - b);
+      for (const n of l)
+        if (
+          n.k === 0 &&
+          (o.d >= 4 ? n.g === 0 && down.indexOf(n.b) % (o.d / 4) === ((o.d / 8) | 0) : o.d === 2 ? n.g % 2 === 0 : 1)
+        ) {
+          n.pair = 1;
+          n.o += 9;
+        }
+    }
+    const sofar = (k, u, w) => {
+      let c = 0;
+      for (let i = u - w + 1; i < u + w; i++) c += (cnt[k].get(i) || 0) * (1 - abs(i - u) / w);
+      return c;
+    }; // a soft window: how full it is around here
+    l.sort((a, b) => b.o - a.o || a.b - b.b);
+    for (const n of l) {
+      const v = o.mix[n.k];
+      if (!v || (o.half && n.k === 0 && n.g % 2)) continue;
+      const full = n.k < 2 ? 1 : 2,
+        own = cnt[n.k].get(n.u) || 0;
+      if (own >= full || (!n.pair && v < full && sofar(n.k, n.u, 8) + 0.55 > v * 8)) continue;
+      if (o.off && !n.pair && keep.some((k) => k.k !== n.k && k.u === n.u)) continue;
+      if (keep.some((k) => abs(k.t - n.t) < (k.pair || n.pair ? pg || 0.3 : 0.085) - 0.012)) continue;
+      keep.push(n);
+      cnt[n.k].set(n.u, own + 1);
+    }
+    return keep.sort((a, b) => a.b - b.b);
+  }
+  /* the pages */
+  const COMBO = load('combo', ['eighth', 'double']);
+  const drillsS = () => ({
+    t: 'Practice',
+    sub: 'One thing at a time, to any song',
+    L: () => [
+      ...Object.entries(DRILLS).map(([k, [h, s]]) => ({ h, s, go: () => go(drillDifS([k])) })),
+      { h: 'Combinations', s: 'Tick what you want together', go: () => go(comboS()) },
+    ],
+  });
+  const comboS = () => ({
+    t: 'Combinations',
+    sub: 'Tick two or more, then Go',
+    L: () => [
+      ...Object.entries(DRILLS).map(([k, [h, s]]) => ({
+        h,
+        s,
+        v: COMBO.includes(k) ? '☑' : '☐',
+        act: 1,
+        go: () => {
+          const i = COMBO.indexOf(k);
+          i < 0 ? COMBO.push(k) : COMBO.splice(i, 1);
+          save('combo', COMBO);
+          ui(1);
+          draw();
+        },
+      })),
+      {
+        h: 'Go',
+        s: COMBO.length ? drillN({ ids: comboL() }) : 'Tick something first',
+        go: () => (COMBO.length ? go(drillDifS(comboL())) : toast('Tick something first')),
+      },
+    ],
+  });
+  const comboL = () => Object.keys(DRILLS).filter((k) => COMBO.includes(k));
+  const drillCard = (q) =>
+    `<h2>${DIFN[q.i]}</h2>${q.ids.map((k) => `<p>${q.ids.length > 1 ? `<b>${DRILLS[k][0]}:</b> ` : ''}${esc(DRILLS[k][2][q.i][0])}</p>`).join('')}`;
+  const drillDifS = (ids) => ({
+    t: 'How hard?',
+    sub: drillN({ ids }),
+    i: 0,
+    card: () => drillCard({ ids, i: min(4, top1().i) }),
+    L: () => DIFN.map((h, i) => ({ h, s: drillT({ ids, i }).join('. '), go: () => go({ ...sources(), drill: { ids, i } }) })),
+  });
+  const drillGo = (d, lv, f) => ({
+    t: 'Ready?',
+    hard: 1,
+    sub: (d ? d.t : GAMES[cur].lv[lv][0]) + ', ' + drillN(drillOf()).toLowerCase(),
+    d,
+    lv: d ? undefined : lv,
+    L: () => {
+      const q = drillOf(),
+        st = stOf(5, d ? undefined : lv, d);
+      return [
+        {
+          h: 'Play',
+          s: st ? `${lvT(st)}. ${st.presses} presses, up to ${st.peak} a second` : 'As soon as the song has loaded',
+          go: f,
+        },
+        {
+          h: 'Difficulty',
+          s: drillT(q).join('. '),
+          v: DIFN[q.i],
+          go: () => {
+            q.i = wrap(q.i + 1, 5);
+            ui(1);
+            draw();
+          },
+        },
+        speedL(),
+        { h: 'Another song', s: 'Same practice', go: leave },
+        {
+          h: 'Practice something else',
+          s: 'Back to the sections',
+          go: () => {
+            while (nav.length > 1 && top1().t !== 'Practice') nav.pop();
+            ui(2);
+            draw();
+          },
+        },
+      ];
+    },
+  });
   /* ---------- the career: all built-in tunes in an order that teaches the game ----------
    First single moves, one or two new ones at a time. After five songs the doubles come in, one kind after another. Then it only gets busier.
    Every row: tune, new moves, presses a second on average, most in one second, beats between doubles.
@@ -7698,7 +8029,8 @@
       a.textContent = x.h;
       c.textContent = x.s || '';
       b.classList.toggle('lk', !!x.lock);
-      b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, opt.diff) : x.go && !x.act ? '▶' : '';
+      b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, curDf()) : x.go && !x.act ? '▶' : '';
+      b.lastChild.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
     });
     clearTimeout(pvT);
     if (fresh) roll.c = null;
@@ -7779,7 +8111,7 @@
         h = `<h2>${esc(d.t)}</h2><p>${esc(d.a)}</p><p class="dim">${[d.b ? Math.round(d.b) + ' beats a minute' : '', d.exact ? 'beat read from the file' : '', k ? '' : 'loads when you stop here'].filter(Boolean).join(', ')}</p>${k ? numbers(d) : ''}${bests(d.key)}${d.lic && !s.hard ? `<p class="dim">${esc(d.lic[0].toUpperCase() + d.lic.slice(1))}</p>` : ''}`;
       } else if ((s.lv ?? x?.lv) !== undefined) {
         const i = s.lv ?? x.lv;
-        h = `<h2>${esc(g.lv[i][0])}</h2><p>${Math.round(g.lv[i][4] * TEMPO[opt.diff])} beats a minute, played by the page itself</p>${numbers(null, i)}${bests(i)}`;
+        h = `<h2>${esc(g.lv[i][0])}</h2><p>${Math.round(g.lv[i][4] * TEMPO[curDf()])} beats a minute, played by the page itself</p>${numbers(null, i)}${bests(i)}`;
       } else if (x?.info) h = `<h2>${esc(x.h)}</h2><p>${esc(x.info)}</p>`;
     }
     el.innerHTML = h;
@@ -7818,7 +8150,10 @@
           : []),
         { h: SOLO ? 'Quick play' : 'Start', s: SOLO ? 'Play songs' : 'Pick a game', go: () => go(SOLO ? sources() : games()) },
         ...(SOLO
-          ? [{ h: 'Practice', s: 'Learn all the moves', go: () => play(3, 'prac') }]
+          ? [
+              { h: 'Practice', s: 'Eighths, doubles, footing and more', go: () => go(drillsS()) },
+              { h: 'Tutorial', s: 'Learn all the moves', go: () => play(3, 'prac') },
+            ]
           : [
               {
                 h: 'Random game',
@@ -7855,6 +8190,7 @@
   let ctx = null; // the list the song came from, for Next song
   function pickSong(d, L) {
     ctx = { L: L || [d], d };
+    if (drillOf()) return go(drillGo(d, undefined, () => start(d)));
     go({
       t: 'How hard?',
       hard: 1,
@@ -7878,6 +8214,7 @@
   }
   function pickLv(i) {
     ctx = { lv: i };
+    if (drillOf()) return go(drillGo(null, i, () => play(i)));
     go({
       t: 'How hard?',
       hard: 1,
@@ -7903,9 +8240,9 @@
     d ? (trk?.sid === d.key ? stats(GAMES[cur], songLv(GAMES[cur]), i, atSpeed(trk)) : null) : stats(GAMES[cur], k, i);
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   function numbers(d, lv) {
-    const s = stOf(opt.diff, lv, d);
+    const s = stOf(curDf(), lv, d);
     if (!s) return '';
-    return statBox(s, max(4, ...DN.map((_, i) => stOf(i, lv, d).peak)), d);
+    return statBox(s, max(4, s.peak, ...DN.map((_, i) => stOf(i, lv, d).peak)), d);
   }
   function statBox(s, top, d) {
     return `<dl><div><dt>Level</dt><dd>${Math.round(s.lvl)}</dd></div><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}<p class="dim">${mixT(s)}</p>${s.foot ? `<p class="dim">Footing: ${esc(s.foot.name.toLowerCase())}, ${s.foot.lvl.toFixed(1)} of 10${s.foot.n.cross ? `, legs crossed ${s.foot.n.cross} ${s.foot.n.cross > 1 ? 'times' : 'time'}` : ''}</p>` : ''}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the presses land on a note in the file</p>` : ''}`;
@@ -8210,8 +8547,8 @@
       ...GAMES[cur].lv.map((l, i) => ({
         lv: i,
         h: l[0],
-        s: (SOLO ? STYN[l[1]] + ', ' : '') + Math.round(l[4] * TEMPO[opt.diff]) + ' beats a minute',
-        v: score(GAMES[cur], i, opt.diff) || '▶',
+        s: (SOLO ? STYN[l[1]] + ', ' : '') + Math.round(l[4] * TEMPO[curDf()]) + ' beats a minute',
+        v: score(GAMES[cur], i, curDf()) || '▶',
         go: () => pickLv(i),
       })),
       ...(SOLO ? [] : [{ h: 'Practice', s: 'Learn the moves', go: () => play(GAMES[cur].free ? 0 : 3, 'prac') }]),
@@ -8901,6 +9238,11 @@
   });
 
   /* the scene plays itself to the chosen song */
+  /* does the preview still show the steps that would be played? */
+  const stale = (r) => {
+    const f = curDf();
+    return r.df !== f || (f > 3 && r.oid !== JSON.stringify(f === 5 ? drillR(drillOf()) : ownOf(ownKey(r.song, r.lv))));
+  };
   function preview() {
     const g = GAMES[cur],
       s = top1(),
@@ -8930,13 +9272,13 @@
       run?.kind === 'prev' &&
       !run.title &&
       (t ? run.song === t : !run.song && run.lv === lv) &&
-      (t || (run.car === cr && (cr !== undefined || run.df === opt.diff)))
+      (t || (run.car === cr && (cr !== undefined || !stale(run))))
     ) {
       // this song is on already: let it play
-      if (t && run.df !== opt.diff) {
+      if (t && stale(run)) {
         const o = run,
           b = beat(o) + 5,
-          n = newRun(g, o.lv, opt.diff, 'prev', t);
+          n = newRun(g, o.lv, curDf(), 'prev', t);
         run = o;
         n.t0 = o.t0;
         n.step = o.step;
@@ -8961,7 +9303,7 @@
       return;
     }
     const o = run,
-      n = newRun(g, lv ?? songLv(g), opt.diff, ok ? 'prev' : 'demo', ok && t ? t : undefined, cr);
+      n = newRun(g, lv ?? songLv(g), curDf(), ok ? 'prev' : 'demo', ok && t ? t : undefined, cr);
     n.mh = 0.22;
     if (ac && ok) bus(n.song ? 0.75 : 0.75 * n.mus.g, n.spb);
     run = n;
@@ -9013,7 +9355,7 @@
     }
     accent();
     clearTimeout(later);
-    const r = newRun(GAMES[cur], lv, opt.diff, kind, song, car1);
+    const r = newRun(GAMES[cur], lv, kind === 'prac' ? opt.diff % 4 : curDf(), kind, song, car1);
     bus(song ? 1 : r.mus.g, r.spb);
     r.t0 = ac.currentTime + 0.3;
     frozen = ac.currentTime;
@@ -9051,7 +9393,7 @@
       raw = (g.free ? r.p / tot : earned(r)) * 100,
       pct = Math.floor(raw * 100) / 100,
       kk = r.cs ? g.id + '.car.' + r.car : key(g, sng ? sng.sid : r.lv, r.df),
-      lvN = r.cs ? `song ${r.car + 1} of ${CAREER.length}` : DN[r.df];
+      lvN = r.cs ? `song ${r.car + 1} of ${CAREER.length}` : dfN(r);
     const gr = failed ? 'F' : raw >= 100 ? 'AAA' : raw >= 93 ? 'AA' : raw >= 85 ? 'A' : raw >= 75 ? 'B' : raw >= 60 ? 'C' : 'D';
     mode = 'over';
     bus(1);
@@ -9168,7 +9510,7 @@
               toast('Timing shifted. Play again to feel it.');
             })
           : [
-              { h: 'Again', s: DN[r.df], go: out(() => play(lv, r.kind, sng)) },
+              { h: 'Again', s: dfN(r), go: out(() => play(lv, r.kind, sng)) },
               ...(shift
                 ? [
                     {
@@ -9273,7 +9615,7 @@
       ...(shift
         ? [{ h: `Shift the timing by ${abs(shift)} ms`, s: 'You land ' + (shift > 0 ? 'late' : 'early'), act: 1, go: fix }]
         : []),
-      ...(failed ? [{ h: 'Show me the moves again', s: 'Practice', go: back(() => play(3, 'prac')) }] : []),
+      ...(failed ? [{ h: 'Show me the moves again', s: 'Tutorial', go: back(() => play(3, 'prac')) }] : []),
       { h: 'Career', s: 'All songs', go: back(draw) },
       { h: 'Main menu', go: home },
     ];
@@ -9948,6 +10290,9 @@
     get lab() {
       return lab;
     },
+    DRILLS,
+    drillR,
+    drillOf,
     labText,
     labNow,
     nav,
