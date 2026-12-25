@@ -5872,37 +5872,63 @@
       c.textContent = x.s || '';
       b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, opt.diff) : x.go && !x.act ? '▶' : '';
     });
-    if (fresh) l.style.transition = 'none';
+    clearTimeout(pvT);
+    if (fresh) roll.c = null;
     mark();
-    if (fresh) {
-      l.offsetWidth;
-      l.style.transition = '';
-    }
     preview();
   }
-  function mark() {
-    const s = top1(),
-      l = $('list'),
+  /* one marker for the whole list. Its place follows from one number, the cursor, that glides to the chosen line. So nothing can go back and forth */
+  const roll = { c: null, t: 0, n: 0 };
+  let pvT;
+  function rollTo(c) {
+    const l = $('list'),
       h = H(),
       vh = $('win').clientHeight,
-      n = s.X.length,
-      mid = n * h < vh ? 0 : clamp(vh / 2 - h / 2 - s.i * h, vh - n * h, 0);
-    l.style.transform = `translateY(${mid}px)`;
-    [...l.children].forEach((b, i) => {
-      const d = abs(i - s.i);
-      b.style.setProperty('--x', (d ? min(40, 12 + d * d * 1.4) : 0) + 'px');
-      b.setAttribute('aria-current', !d);
-    });
-    side(curIt());
+      n = l.children.length,
+      y = n * h < vh ? 0 : clamp(vh / 2 - h / 2 - c * h, vh - n * h, 0);
+    l.style.top = y + 'px';
+    $('hl').style.transform = `translateY(${y + c * h}px)`;
+    for (let i = max(0, Math.floor(c) - 9); i < min(n, c + 10); i++) {
+      const d = abs(i - c);
+      l.children[i].style.setProperty('--x', (d < 1 ? 13.4 * d : min(40, 12 + d * d * 1.4)).toFixed(1) + 'px');
+    }
+  }
+  function glide() {
+    const s = top1(),
+      t = now(),
+      dt = min(0.05, t - roll.t);
+    roll.t = t;
+    if (!s?.X || roll.c === null || roll.c === s.i || mode !== 'levels') return;
+    roll.c += (s.i - roll.c) * (1 - Math.exp(-dt * 24));
+    if (abs(s.i - roll.c) < 0.012) roll.c = s.i;
+    rollTo(roll.c);
+  }
+  function mark(quick) {
+    const s = top1(),
+      n = s.X.length;
+    [...$('list').children].forEach((b, i) => b.setAttribute('aria-current', i === s.i));
+    if (roll.c === null || abs(s.i - roll.c) > 6 || opt.calm) {
+      roll.c = s.i;
+      for (const b of $('list').children) b.style.setProperty('--x', '40px');
+    }
+    rollTo(roll.c);
+    if (!quick) side(curIt());
     $('more').textContent = n > 8 ? `${s.i + 1} of ${n}` : '';
   }
+  /* the marker goes first. The card and the music follow a moment later, when the cursor rests */
   function move(v) {
     const s = top1();
     s.i = wrap(s.i + v, s.X.length);
     ui(0);
     if (s.pick) s.pick(s.i);
-    mark();
-    preview();
+    mark(1);
+    clearTimeout(pvT);
+    pvT = setTimeout(() => {
+      if (mode === 'levels' && top1() === s) {
+        side(curIt());
+        preview();
+      }
+    }, 90);
   }
   const enter = () => {
     const x = curIt();
@@ -6769,6 +6795,7 @@
     }
   }
   async function play(lv, kind = 'play', song) {
+    clearTimeout(pvT);
     paused = false;
     audio();
     if (ac.state !== 'running') await Promise.race([ac.resume().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
@@ -7378,6 +7405,7 @@
     }
   };
   function frame() {
+    glide();
     const w = cv.clientWidth,
       h = cv.clientHeight,
       dp = min(devicePixelRatio || 1, 2);
