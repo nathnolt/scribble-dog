@@ -697,6 +697,8 @@
       rate: 100,
       fail: 1,
       zoom: 0,
+      dmix: 0,
+      dset: 63,
       calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
       off: 0,
       diff: 0,
@@ -1836,6 +1838,7 @@
       cs,
       own,
       oid: own ? JSON.stringify(own) : '',
+      dk: opt.dmix + '.' + opt.dset,
       ft: own ? own.f : opt.foot ? opt.foot - 1 : cs ? (cs.i < 14 ? 0 : cs.i < 20 ? 1 : 2) : [0, 0, 1, 2][df] || 0,
       rate,
       mus: song
@@ -2277,6 +2280,8 @@
       song?.bpm,
       car1,
       opt.foot,
+      opt.dmix,
+      opt.dset,
       song ? song.rate : opt.rate,
       df === 4 ? ownId(ownOf(ownKey(song, lv))) : df === 5 ? drillR(drillOf())?.id : 0,
     ].join('|');
@@ -2302,9 +2307,13 @@
     }
     let nd = 0,
       nq = [0, 0, 0, 0];
+    const kinds = PR.map(() => 0);
     for (const q of r.notes)
       if (q.live && !q.no) {
-        if (q.pair) nd++;
+        if (q.pair) {
+          nd++;
+          kinds[PR.indexOf(q.pair)]++;
+        }
         const u = (((q.b - r.main) % 1) + 1) % 1;
         nq[u < 0.02 || u > 0.98 ? 0 : abs(u - 0.5) < 0.02 ? 1 : 2]++;
       }
@@ -2327,6 +2336,7 @@
     return (statC[k] = {
       lvl,
       nd,
+      kinds,
       nq,
       foot,
       steps: r.notes.filter((q) => q.live && !q.no).length,
@@ -5526,13 +5536,35 @@
       { x: -0.6, s: 3, t: -0.38, r: 0.05, d: 4, a: 0.4, j: 1.1, l: 0.4 },
       { x: -2.7, s: 2, t: -0.4, r: 0.05, d: 4, a: 0.6, j: 1.2, l: 0.5 },
     ];
+  /* which two arrows a double has. Evenly mixed: the kinds go into a bag, are drawn one by one, and the bag is filled again when it is empty,
+   so every song gets all of them about equally often. Easy on the feet: the walk below picks, and it mostly picks what lies near your feet */
+  const pairsOn = () => {
+    const l = PR.filter((_, i) => (opt.dset >> i) & 1);
+    return l.length ? l : PR;
+  };
+  function bagOf(r, two) {
+    let bag = [],
+      last = null;
+    return () => {
+      if (!bag.length) {
+        bag = [...two];
+        for (let i = bag.length - 1; i > 0; i--) {
+          const j = Math.floor(r.R() * (i + 1));
+          [bag[i], bag[j]] = [bag[j], bag[i]];
+        }
+        if (bag.length > 1 && bag[bag.length - 1] === last) bag.reverse();
+      }
+      return (last = bag.pop());
+    };
+  }
   /* choose the panels for a list of moments {t, pair}. Chance decides between ways that are about equally comfortable */
   function easyFeet(r, keep, ft = 0) {
     const c = r.cs,
       o = r.own || {},
       K = { ...FTK[ft], ...o.K },
       one = c ? c.one : [L, D, U, R],
-      two = c ? c.two : o.two || PR,
+      two = c ? c.two : o.two || (o.mix ? PR : pairsOn()),
+      draw = !c && !o.two && (o.mix || !opt.dmix) ? bagOf(r, two) : null,
       few = one.length < 3,
       flat = (d) => (d.includes(L) && d.includes(R) ? 0 : d.includes(U) && d.includes(D) ? 0.35 : 0.75);
     if (o.rep) {
@@ -5557,14 +5589,16 @@
       keep.map((n) => ({
         t: n.t,
         o: n.pair
-          ? two.map((d) => ({
-              d,
-              w:
-                r.R() * 1.3 +
-                (c && c.fresh.length && !c.fresh.includes(d) ? 0.6 : 0) +
-                (c ? 0 : flat(d) * [1, 0.45, 0.2][ft]) -
-                (d.includes(U) && d.includes(D) ? 0.45 : 0),
-            }))
+          ? draw
+            ? [{ d: draw(), w: 0 }]
+            : two.map((d) => ({
+                d,
+                w:
+                  r.R() * 1.3 +
+                  (c && c.fresh.length && !c.fresh.includes(d) ? 0.6 : 0) +
+                  (c ? 0 : flat(d) * [1, 0.45, 0.2][ft]) -
+                  (d.includes(U) && d.includes(D) ? 0.45 : 0),
+              }))
           : one.map((d) => ({ d: [d], w: r.R() * (few ? 1.6 : K.j) + (d === U || d === D ? 0 : 0.06) })),
       })),
       few ? 0 : K.l,
@@ -9289,6 +9323,69 @@
       go: () => go(slS('Zoom', 'Auto looks further ahead in fast songs', 'zoom', o)),
     }),
     slidersL = (o) => [speedL(o), ...(SOLO ? [runL(o), zoomL(o)] : [])];
+  /* which doubles come, and how they are mixed. Career keeps its own order, because it teaches them one after another */
+  const PRN = [
+    ['▲ ▶', 'Balloon up high'],
+    ['◀ ▼', 'Bee in the sand'],
+    ['▲ ◀', 'Hornet from the top'],
+    ['▼ ▶', 'Balloon on the ground'],
+    ['◀ ▶', 'A balloon and a bee'],
+    ['▲ ▼', 'Treasure in the pit'],
+  ];
+  const dblS = (o = {}) => ({
+    t: 'Kinds of doubles',
+    sub: 'Two arrows at once',
+    ...o,
+    card() {
+      const s = o.d || o.lv !== undefined ? stOf(curDf(), o.lv, o.d) : null;
+      return `<h2>Kinds of doubles</h2>${!opt.dbl ? '<p>Doubles are off now. Tick or change something here and they come back.</p>' : s ? (s.nd ? `<p>In this song on ${DN[curDf()] || 'this level'}: ${s.nd}</p><ul>${PRN.map(([k, n], i) => `<li><span>${k} ${n}</span><b>${s.kinds[i]}</b></li>`).join('')}</ul>` : `<p>No doubles in this song on ${DN[curDf()] || 'this level'}.</p>`) : ''}<p class="dim">For Quick play and your own steps. Career teaches them in its own order.</p>`;
+    },
+    L: () => {
+      const set = (f) => () => {
+        f();
+        opt.dbl = 1;
+        save1();
+        ui(1);
+        draw();
+      };
+      return [
+        val(
+          'How they are mixed',
+          opt.dmix ? 'Mostly the ones close to your feet' : 'Every kind about equally often',
+          opt.dmix ? 'Easy on the feet' : 'Evenly',
+          set(() => {
+            opt.dmix = opt.dmix ? 0 : 1;
+          }),
+        ),
+        LAB_('Which ones'),
+        ...PRN.map(([k, n], i) => ({
+          h: k,
+          s: n,
+          v: (opt.dset >> i) & 1 ? '☑' : '☐',
+          go: () =>
+            opt.dset === 1 << i
+              ? toast('One kind has to stay. Switch doubles off under Settings, Rules')
+              : set(() => {
+                  opt.dset ^= 1 << i;
+                })(),
+        })),
+        {
+          h: 'All kinds',
+          s: 'Tick them all again',
+          act: 1,
+          go: set(() => {
+            opt.dset = 63;
+          }),
+        },
+      ];
+    },
+  });
+  const dblL = (o) => ({
+    h: 'Kinds of doubles',
+    s: opt.dmix ? 'Mostly the ones close to your feet' : 'Every kind about equally often',
+    v: opt.dbl ? PRN.filter((_, i) => (opt.dset >> i) & 1).length + ' of 6' : 'Off',
+    go: () => go(dblS(o)),
+  });
   /* the song at the chosen speed. Until the stretched sound is ready the plain one plays faster or slower, so you hear the change right away */
   const ready = (T) =>
     T.buf
@@ -9608,6 +9705,7 @@
         ownL(d.key, d.t, () => start(d), undefined, d),
         { h: 'Tap the beat', s: 'If the timing feels off', go: startTap },
         ...slidersL({ d }),
+        dblL({ d }),
         { h: 'Look inside', s: 'See how the steps are made', go: () => openLab(d) },
       ],
     });
@@ -9631,6 +9729,7 @@
         ...diffs(() => play(i), i),
         ownL('t' + i, GAMES[cur].lv[i][0], () => play(i), i),
         ...slidersL({ lv: i }),
+        ...(SOLO ? [dblL({ lv: i })] : []),
         ...(SOLO ? [{ h: 'Look inside', s: 'See how the steps are made', go: () => openLab(null, i) }] : []),
       ],
     });
@@ -9689,6 +9788,7 @@
         val('Doubles', 'Two arrows at the same time', OWND[o.d], c('d', 5)),
         val('Footing', OWNFS[o.f], FTN[o.f], c('f', 3)),
         ...slidersL({ d, lv }),
+        dblL({ d, lv }),
         {
           h: 'Play',
           s: name,
@@ -9837,7 +9937,7 @@
     rule: [
       'the rules',
       'Failing, speeds, zoom, spacing, doubles, timing, help',
-      ['fail', 'spd', 'zoom', 'gap', 'dbl', 'jump', 'foot', 'rate', 'tight', 'noex', 'help'],
+      ['fail', 'spd', 'zoom', 'gap', 'dbl', 'dmix', 'dset', 'jump', 'foot', 'rate', 'tight', 'noex', 'help'],
     ],
     look: ['looks and sounds', 'Effects, camera, opening, volume, sounds', ['calm', 'cam', 'song', 'opn', 'vol', 'sfx', 'dogfx']],
   };
@@ -10143,6 +10243,7 @@
             val('Doubles', opt.dbl ? 'Sometimes both arrows at once' : 'One arrow at a time', on(opt.dbl), cyc('dbl', 2)),
             ...(opt.dbl
               ? [
+                  dblL(),
                   val(
                     'Pressing doubles',
                     opt.jump ? 'You have to press both arrows' : 'One of the two is enough',
@@ -10500,6 +10601,7 @@
     const f = curDf();
     return (
       r.df !== f ||
+      (r.car === undefined && !r.title && f !== 5 && r.dk !== opt.dmix + '.' + opt.dset) ||
       (!r.song && r.car === undefined && !r.title && r.rate !== rateNow()) ||
       (f > 3 && r.oid !== JSON.stringify(f === 5 ? drillR(drillOf()) : ownOf(ownKey(r.song, r.lv))))
     );
