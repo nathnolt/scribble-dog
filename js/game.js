@@ -1785,6 +1785,7 @@
     win = () => WIN[opt.tight] || WIN[0],
     jw = (n) => (n.pair ? 0.26 : 0.17),
     NEVER = 1e9;
+  let LAB = null; // the song lab listens in here
   function newRun(g, lv, df, kind, song, car1) {
     const cs = car1 === undefined ? null : CAREER[car1];
     if (cs) {
@@ -3196,7 +3197,10 @@
           s = on.filter((v) => v > 0).sort((a, b) => a - b),
           u = s[Math.floor(s.length * 0.6)] || 1;
         for (let i = 4; i < on.length - 2; i++) {
-          if (lo[i] < lm * 0.2) continue;
+          if (lo[i] < lm * 0.2) {
+            LAB && (on[i] || half[i]) && LAB.c.push({ b: m + i, e: on[i] / u, g: 0, why: 'quiet' });
+            continue;
+          }
           const g = (i - bar + 8) % 4,
             w = clamp(lo[i] / lm, 0.55, 1.25),
             q = (v) => Math.min(1.6, v / u) * w;
@@ -3251,9 +3255,16 @@
         every = cs ? cs.every : [0, 16, 8, 4][df],
         keep = [],
         T = [];
+      const all = l;
       for (const n of l) n.t = tOf(r, n.b) * r.rate;
       if (cs ? cs.i < 4 : df === 0) l = l.filter((n) => n.g < 4);
       else if (cs ? cs.i < 19 || r.mus.sw > 0.15 : df === 1) l = l.filter((n) => n.g < 9);
+      if (LAB) {
+        const s = new Set(l);
+        for (const n of all) if (!s.has(n)) n.why = 'fine';
+        LAB.c.push(...all);
+        LAB.X = [X[0], X[1], gap];
+      }
       // doubles: on the first beat of some bars, more often when it is harder
       const bars = [...new Set(l.filter((n) => n.g === 0).map((n) => n.b))].sort((a, b) => a - b);
       if (dbl && every)
@@ -3287,11 +3298,16 @@
         md = es[es.length >> 1] || 1;
       l.sort((a, b) => b.e - a.e || a.b - b.b).forEach((n) => {
         const f = clamp(0.75 + (0.3 * n.e) / md, 0.85, 1.2); // busy moments may be a little busier
-        if (
-          keep.some((k) => abs(k.t - n.t) < (k.pair || n.pair ? max(gap, cs ? cs.pg : [0.6, 0.5, 0.38, 0.3][df]) : gap) - 0.012)
-        )
-          return;
-        if (near(n.t, 2) + 1 > X[1] * 4 * f || peak(n) > X[0]) return;
+        const need = (k) => (k.pair || n.pair ? max(gap, cs ? cs.pg : [0.6, 0.5, 0.38, 0.3][df]) : gap),
+          by = keep.find((k) => abs(k.t - n.t) < need(k) - 0.012),
+          no = (why, o) => {
+            if (LAB) Object.assign(n, { why }, o);
+          };
+        if (by) return no('close', { by, need: need(by) });
+        const q4 = near(n.t, 2) + 1;
+        if (q4 > X[1] * 4 * f) return no('full', { have: q4 - 1, max: X[1] * 4 * f });
+        const pk = peak(n);
+        if (pk > X[0]) return no('peak', { have: pk, max: X[0] });
         if (cs) {
           // quick notes are rationed in the career
           let c = 1,
@@ -3313,9 +3329,10 @@
                 t = z;
               } else break;
             }
-          if (c > 1 && (c > cs.row || quick >= cs.fast * cs.avg * long)) return;
+          if (c > 1 && (c > cs.row || quick >= cs.fast * cs.avg * long)) return no('quick');
           if (c > 1) quick++;
         }
+        no('on');
         keep.push(n);
       });
       keep.sort((a, b) => a.b - b.b);
@@ -6507,6 +6524,943 @@
       s.onerror = () => no(4);
       document.head.append(s);
     });
+  /* ---------- the song lab: look inside a song ----------
+   The sound, the beats, everything the game heard, which of it became a step, and why the rest did not.
+   It asks the same code that makes the steps in the game (LAB collects what that code decides), so it always shows the truth */
+  const WHY = {
+    on: ['Became a step', '#27408b'],
+    fine: ['Too fine for this difficulty', '#a9b4cf'],
+    close: ['Too close to a stronger note', '#ff8a1f'],
+    full: ['Enough notes around here already', '#8a63d2'],
+    peak: ['Busiest second is full', '#e0355a'],
+    quick: ['Too many quick notes', '#1f9fd0'],
+    quiet: ['The song is nearly silent here', '#cfc6b4'],
+  };
+  const MARKS = ['Note missing', 'Wrong note', 'Beat is off'],
+    LARW = ['◀', '▼', '▲', '▶'],
+    labMarks = load('marks', {});
+  const LABCSS = `#lab{position:fixed;inset:0;z-index:8;background:var(--bg);display:flex;flex-direction:column;font-size:15px}#lab .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px}#lab h2{font-size:32px;margin-right:6px}
+#lab button,#lab select{min-height:38px;padding:6px 12px;font:600 15px Outfit,system-ui,sans-serif;color:var(--ink);background:var(--btn);border:0;border-radius:10px}#lab select{max-width:290px}#lab button[aria-pressed=true],#lab .go{background:var(--acc);color:var(--on)}#lab label{display:flex;gap:6px;align-items:center}#lab input[type=range]{width:110px;accent-color:var(--ink)}#lab input[type=checkbox]{width:18px;height:18px;accent-color:var(--ink)}
+#lab .cv{flex:1;min-height:180px;position:relative;border-block:2px solid var(--ink);cursor:grab}#lab .map{flex:0 0 46px;position:relative;cursor:pointer}#lab .leg{padding:6px 14px 0;gap:4px 16px;font-size:14px}#lab .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#lab .inf{min-height:46px;padding:4px 14px;color:var(--dim)}#lab .inf b{color:var(--ink)}#lab .mk{padding-top:0;max-height:92px;overflow:auto}#lab .mk span{background:var(--btn);border-radius:8px;display:inline-flex;align-items:center}#lab .mk span button{min-height:32px;padding:4px 9px;background:none;font-weight:400}#lab textarea{position:absolute;inset:12%;width:76%;height:70%;z-index:3;font:14px/1.45 ui-monospace,monospace;padding:14px;border:3px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink)}#lab #toast{position:absolute;top:64px}
+@media(max-width:760px){#lab h2{font-size:24px}#lab .bar{padding:5px 8px;gap:5px}#lab .leg{font-size:12px}}`;
+  let lab = null;
+  /* a built-in tune is played live in the game. Here it is recorded once, faster than real time, so that you can jump around in it */
+  const tuneBuf = {};
+  async function recordTune(r) {
+    const id = [r.lv, r.spb].join();
+    if (tuneBuf[id]) return tuneBuf[id];
+    const sr = ac.sampleRate,
+      o = new OfflineAudioContext(2, Math.ceil((128 * r.spb + 1.5) * sr), sr),
+      mine = [o, null, null, null, null, null, null, null];
+    // the band plays into this recorder instead of the speakers, one beat at a time: all notes at once would be very slow
+    const inside = (f) => {
+      const was = [ac, out, fxR, fxD, dly, nbuf, B, finG];
+      [ac, out, fxR, fxD, dly, nbuf, B, finG] = mine;
+      try {
+        f();
+      } finally {
+        mine.splice(0, 8, ac, out, fxR, fxD, dly, nbuf, B, finG);
+        [ac, out, fxR, fxD, dly, nbuf, B, finG] = was;
+      }
+    };
+    const beat = (q) => {
+      for (let k = q * 4; k < q * 4 + 4; k++)
+        playStep(r.mus.ev[k] || [], 0.05 + (k / 4 + (k % 2 ? r.mus.sw / 4 : 0)) * r.spb, r.spb);
+    };
+    inside(() => {
+      wire();
+      finG.gain.value = 0.82;
+      bus(r.mus.g, r.spb);
+      beat(0);
+      beat(1);
+    });
+    for (let q = 2; q < 128; q++)
+      o.suspend((q - 1) * r.spb).then(() => {
+        inside(() => beat(q));
+        o.resume();
+      });
+    const b = await o.startRendering();
+    for (const k in tuneBuf) delete tuneBuf[k];
+    return (tuneBuf[id] = b);
+  }
+  function openLab(d, i) {
+    const was = nav.length ? top1() : null;
+    audio();
+    eng.stop();
+    job++;
+    if (ac) bus(1);
+    run = null;
+    mode = 'lab';
+    clearTimeout(later);
+    clearTimeout(pvT);
+    if (!$('labcss')) {
+      const s = document.createElement('style');
+      s.id = 'labcss';
+      s.textContent = LABCSS;
+      document.head.append(s);
+    }
+    const el = document.createElement('div');
+    el.id = 'lab';
+    el.innerHTML = `<div class="bar"><h2>Song lab</h2><select aria-label="Song"></select><button data-a="file">Load a song</button><span class="bar" style="padding:0" data-df>${DN.map((n, i) => `<button data-d="${i}">${n}</button>`).join('')}</span><button data-a="close" style="margin-left:auto">Close</button></div>
+<div class="bar" style="padding-top:0"><button class="go" data-a="play">▶ Play</button><button data-a="start">To the start</button><select data-r aria-label="Playing speed"><option value="1">100% speed</option><option value=".75">75%</option><option value=".5">50%</option></select><label>Zoom <input type="range" min="0" max="100" value="45" data-z></label><label><input type="checkbox" data-k="beat">Click on beats</label><label><input type="checkbox" data-k="note" checked>Pop on steps</label><label><input type="checkbox" data-k="fol" checked>Follow</label></div>
+<div class="map"><canvas></canvas></div><div class="cv"><canvas></canvas></div><div class="bar leg"></div><div class="inf"></div><div class="bar mk"></div>`;
+    document.body.append(el);
+    el.append($('toast'));
+    const q = (s) => el.querySelector(s);
+    lab = {
+      el,
+      was,
+      q,
+      z: 120,
+      x: -1,
+      pos: 0,
+      on: 0,
+      rate: 1,
+      df: opt.diff,
+      beat: 0,
+      note: 1,
+      fol: 1,
+      taps: [],
+      sel: null,
+      cv: q('.cv canvas'),
+      map: q('.map canvas'),
+      box: q('.cv'),
+    };
+    const o = (v, t) => `<option value="${v}">${esc(t)}</option>`,
+      sel = q('select');
+    lab.fill = () => {
+      const own = [...mine, ...EXTRA];
+      sel.innerHTML =
+        (own.length ? `<optgroup label="Your music">${own.map((d) => o('s:' + d.key, d.t)).join('')}</optgroup>` : '') +
+        (lab.d && ![...own, ...INC, ...NOTES, ...TUNES].some((x) => x.key === lab.d.key)
+          ? `<optgroup label="Chosen in the game">${o('s:' + lab.d.key, lab.d.t)}</optgroup>`
+          : '') +
+        `<optgroup label="Career">${CAREER.map((c, i) => o('c:' + i, `${i + 1}. ${ribbon.lv[c.lv][0]}`)).join('')}</optgroup><optgroup label="Built-in tunes">${ribbon.lv.map((l, i) => o('t:' + i, l[0])).join('')}</optgroup>` +
+        [
+          ['Recorded songs', INC],
+          ['MIDI songs', NOTES],
+          ['Tracker songs', TUNES],
+        ]
+          .map(([n, L]) => (L.length ? `<optgroup label="${n}">${L.map((d) => o('s:' + d.key, d.t)).join('')}</optgroup>` : ''))
+          .join('');
+      sel.value = lab.v || '';
+    };
+    sel.onchange = () => {
+      const v = sel.value,
+        k = v.slice(2);
+      sel.blur();
+      labStop();
+      v[0] === 's'
+        ? labSong([...mine, ...EXTRA, ...INC, ...NOTES, ...TUNES, ...(lab.d ? [lab.d] : [])].find((d) => d.key === k))
+        : labTune(+k, v[0] === 'c');
+    };
+    q('[data-r]').onchange = (e) => {
+      const on = lab.on;
+      labStop();
+      lab.rate = +e.target.value;
+      e.target.blur();
+      if (on) labPlay();
+    };
+    q('[data-z]').oninput = (e) => {
+      const c = lab.on && lab.fol ? lab.pos : lab.x + lab.w / 2 / lab.z;
+      lab.z = 20 * 40 ** (e.target.value / 100);
+      lab.x = c - lab.w / 2 / lab.z;
+    };
+    el.querySelectorAll('[data-k]').forEach(
+      (c) =>
+        (c.onchange = () => {
+          lab[c.dataset.k] = c.checked;
+          c.blur();
+        }),
+    );
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      b.blur();
+      const a = b.dataset;
+      if (a.d) return ((lab.df = +a.d), labChart());
+      if (a.m !== undefined) return labMark(+a.m);
+      if (a.g !== undefined) {
+        const m = labList()[a.g];
+        lab.pos = m.t;
+        labStop();
+        lab.pos = m.t;
+        lab.x = m.t - lab.w / 2 / lab.z;
+        return;
+      }
+      if (a.x !== undefined) {
+        labList().splice(a.x, 1);
+        save('marks', labMarks);
+        return labInfo();
+      }
+      ({
+        file: () => $('file').click(),
+        close: closeLab,
+        play: () => (lab.on ? labStop() : labPlay()),
+        start: () => {
+          const on = lab.on;
+          labStop();
+          lab.pos = 0;
+          lab.x = -1;
+          if (on) labPlay();
+        },
+        copy: labCopy,
+        taps: () => {
+          lab.taps = [];
+          labInfo();
+        },
+      })[a.a]?.();
+    });
+    // drag to scroll, wheel too, press to pick something or to move the playing line
+    let dn = null;
+    const X = (e) => {
+      const r = lab.box.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    };
+    lab.box.onpointerdown = (e) => {
+      lab.box.setPointerCapture(e.pointerId);
+      dn = [e.clientX, lab.x, 0];
+    };
+    lab.box.onpointermove = (e) => {
+      if (!dn) {
+        const c = labAt(...X(e));
+        if (c !== lab.hov) {
+          lab.hov = c;
+          labInfo();
+        }
+        return;
+      }
+      const d = e.clientX - dn[0];
+      if (abs(d) > 5) dn[2] = 1;
+      if (dn[2]) {
+        lab.x = dn[1] - d / lab.z;
+        if (lab.on) lab.hold = now() + 2;
+      }
+    };
+    lab.box.onpointerup = (e) => {
+      const m = dn?.[2];
+      dn = null;
+      if (m) return;
+      const [x, y] = X(e),
+        c = labAt(x, y);
+      if (c) {
+        lab.sel = c;
+        return labInfo();
+      }
+      lab.sel = null;
+      const on = lab.on;
+      labStop();
+      lab.pos = clamp(lab.x + x / lab.z, 0, lab.len || 0);
+      if (on) labPlay();
+      labInfo();
+    };
+    lab.box.onpointerleave = () => {
+      lab.hov = null;
+    };
+    lab.box.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (e.ctrlKey) {
+          const x = X(e)[0],
+            t = lab.x + x / lab.z;
+          lab.z = clamp(lab.z * Math.exp(-e.deltaY * 0.004), 20, 800);
+          q('[data-z]').value = (100 * Math.log(lab.z / 20)) / Math.log(40);
+          lab.x = t - x / lab.z;
+        } else {
+          lab.x += (abs(e.deltaX) > abs(e.deltaY) ? e.deltaX : e.deltaY) / lab.z;
+          if (lab.on) lab.hold = now() + 2;
+        }
+      },
+      { passive: false },
+    );
+    const mp = q('.map');
+    let md = 0;
+    const jump = (e) => {
+      const r = mp.getBoundingClientRect(),
+        t = clamp((e.clientX - r.left) / r.width) * (lab.len || 0),
+        on = lab.on;
+      labStop();
+      lab.pos = t;
+      lab.x = t - lab.w / 2 / lab.z;
+      if (on) labPlay();
+    };
+    mp.onpointerdown = (e) => {
+      mp.setPointerCapture(e.pointerId);
+      md = 1;
+      jump(e);
+    };
+    mp.onpointermove = (e) => {
+      if (md) jump(e);
+    };
+    mp.onpointerup = () => (md = 0);
+    if (d) labSong(d);
+    else if (i !== undefined) labTune(i);
+    else labTune(0, 1);
+    labDraw();
+  }
+  function closeLab() {
+    labStop();
+    $('stage').append($('toast'));
+    toast('');
+    lab.el.remove();
+    lab = null;
+    job++;
+    offStage();
+    mode = 'levels';
+    draw();
+  }
+  function labKey(e) {
+    const c = e.code;
+    if (e.target.tagName === 'TEXTAREA') {
+      if (c === 'Escape') e.target.remove();
+      return true;
+    }
+    if (e.target.tagName === 'SELECT' && c !== 'Escape') return true;
+    if (c === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) lab.on ? labStop() : labPlay();
+      return true;
+    }
+    if (c === 'Escape') {
+      closeLab();
+      return true;
+    }
+    if (!lab.on && (c === 'ArrowLeft' || c === 'ArrowRight')) {
+      e.preventDefault();
+      lab.x += ((c === 'ArrowLeft' ? -1 : 1) * 90) / lab.z;
+      return true;
+    }
+    if (/^Digit[123]$/.test(c)) {
+      labMark(+c[5] - 1);
+      return true;
+    }
+    return false;
+  }
+  /* the arrows, also those of the mat: while the song plays, every press is written down next to the steps */
+  function labTap(a) {
+    if (DIR[a] === undefined) return;
+    if (lab.on) {
+      lab.taps.push({ t: labNow() - (opt.off / 1000) * lab.rate, d: DIR[a] });
+      labInfo();
+    }
+  }
+  async function labSong(d) {
+    if (!d) return;
+    const me = lab;
+    labStop();
+    lab.d = d;
+    lab.v = 's:' + d.key;
+    lab.name = d.t + ' by ' + d.a;
+    lab.data = null;
+    lab.fill();
+    const t = await loadSong(d);
+    if (lab !== me || lab.d !== d) return;
+    if (!t) {
+      labInfo('This song could not be loaded.');
+      return;
+    }
+    lab.trk = t;
+    lab.car = undefined;
+    lab.pos = 0;
+    lab.x = -1;
+    lab.taps = [];
+    labSound(t.buf);
+    labChart();
+  }
+  async function labTune(i, car) {
+    const me = lab;
+    labStop();
+    job++;
+    abortF?.abort();
+    busyK = null;
+    lab.v = (car ? 'c:' : 't:') + i;
+    lab.trk = null;
+    lab.car = car ? i : undefined;
+    lab.lv = car ? CAREER[i].lv : i;
+    lab.name = (car ? 'Career ' + (i + 1) + '. ' : '') + ribbon.lv[lab.lv][0];
+    lab.pos = 0;
+    lab.x = -1;
+    lab.taps = [];
+    lab.buf = null;
+    lab.fill();
+    await labChart();
+  }
+  /* the outline of the sound, and its attacks: where the high part suddenly gets louder */
+  function labSound(b) {
+    lab.buf = b;
+    lab.q('[data-a=play]').textContent = '▶ Play';
+    lab.len = b.duration;
+    const x = b.getChannelData(0),
+      y = b.numberOfChannels > 1 ? b.getChannelData(1) : x,
+      H = 256,
+      n = Math.floor(x.length / H),
+      pk = new Float32Array(n),
+      at = new Float32Array(n);
+    let hp = 0,
+      lv = 0,
+      mx = 0.01,
+      ma = 1e-6;
+    const fps = b.sampleRate / H,
+      L = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let m = 0,
+        e = 0;
+      for (let j = i * H, z = j + H; j < z; j++) {
+        const v = (x[j] + y[j]) / 2,
+          a = v < 0 ? -v : v;
+        if (a > m) m = a;
+        const h = v - hp;
+        hp = v;
+        e += h * h;
+      }
+      pk[i] = m;
+      if (m > mx) mx = m;
+      L[i] = Math.log(1 + (3e3 * e) / H);
+    }
+    for (let i = 3; i < n; i++) {
+      const v = Math.max(0, (L[i] + L[i - 1] - L[i - 2] - L[i - 3]) / 2);
+      at[i] = v;
+      if (v > ma) ma = v;
+    }
+    lab.snd = { pk, at, fps, mx, ma };
+    void lv;
+  }
+  async function labChart() {
+    const me = lab;
+    if (!ac) audio();
+    const song = lab.trk,
+      car = lab.car,
+      df = car === undefined ? lab.df : CAREER[car].df;
+    lab.sel = lab.hov = null;
+    LAB = { c: [] };
+    let r, log;
+    try {
+      r = fullSpeed(() => newRun(ribbon, song ? songLv(ribbon) : lab.lv, df, 'stat', song || undefined, car));
+      log = LAB;
+    } finally {
+      LAB = null;
+    }
+    lab.q('[data-df]').hidden = car !== undefined;
+    lab.el.querySelectorAll('[data-d]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.d === df));
+    const z = tOf(r, r.main),
+      o = song ? song.bt[0] : 0.05,
+      T = (b) => tOf(r, b) - z + o,
+      n = song ? song.bt.length : 128,
+      bar = song ? song.bar : 0,
+      beats = [];
+    for (let i = 0; i < n; i++)
+      beats.push({ t: song ? song.bt[i] : o + i * r.spb, k: (((i - bar) % 4) + 4) % 4, n: Math.floor((i - bar) / 4) + 1 });
+    labStop();
+    const st = r.notes.filter((n) => n.live && !n.no).map((n) => ({ t: T(n.b), b: n.b, d: n.pair || [n.dir] })),
+      ft = st.length ? footing(st.map((s) => ({ t: s.t, dir: s.d[0], pair: s.d.length > 1 ? s.d : 0 }))) : null;
+    ft && st.forEach((s, i) => (s.f = ft.feet[i]));
+    const by = new Map(st.map((s) => [s.b.toFixed(3), s])),
+      c = log.c.map((n) => ({ ...n, t: T(n.b), by: n.by && T(n.by.b), st: by.get(n.b.toFixed(3)) })).sort((a, b) => a.t - b.t),
+      ps = st.flatMap((s) => s.d.map(() => s.t)),
+      em = Math.max(0.5, ...c.map((x) => x.e || 0));
+    lab.r = r;
+    lab.data = {
+      beats,
+      st,
+      c,
+      ps,
+      em,
+      ft,
+      X: log.X,
+      bpm: 60 / r.spb,
+      hits: song?.hits,
+      cnt: c.reduce((a, x) => ((a[x.why] = (a[x.why] || 0) + 1), a), {}),
+    };
+    lab.df0 = df;
+    // the sound of a built-in tune comes a few seconds later than its notes
+    if (song) {
+      lab.bk = null;
+      return labInfo();
+    }
+    const k = [r.lv, r.spb].join();
+    if (lab.bk === k && lab.buf) return labInfo();
+    const old = lab.len;
+    lab.buf = lab.snd = null;
+    lab.len = 128 * r.spb + 1.5;
+    if (lab.bk && old) lab.pos *= lab.len / old;
+    lab.bk = k;
+    labInfo();
+    lab.q('[data-a=play]').textContent = 'Recording the tune…';
+    const b = await recordTune(r);
+    if (lab !== me || lab.trk || lab.bk !== k) return;
+    labSound(b);
+    lab.q('[data-a=play]').textContent = '▶ Play';
+    if (lab.want) {
+      lab.want = 0;
+      labPlay();
+    }
+  }
+  const labNow = () => (lab.on ? clamp(lab.p0 + (clock() - lat() - lab.t0) * lab.rate, 0, lab.len) : lab.pos);
+  function labPlay() {
+    if (lab.on) return;
+    if (!lab.buf) {
+      lab.want = 1;
+      return;
+    }
+    audio();
+    if (lab.pos >= lab.len - 0.05) lab.pos = 0;
+    const s = ac.createBufferSource(),
+      g = ac.createGain();
+    g.gain.value = 0.85;
+    s.buffer = lab.buf;
+    s.playbackRate.value = lab.rate;
+    s.connect(g);
+    bus(1);
+    g.connect(B.all);
+    frozen = ac.currentTime;
+    coff = null;
+    lab.t0 = ac.currentTime + 0.08;
+    lab.p0 = lab.pos;
+    s.start(lab.t0, lab.pos);
+    lab.src = s;
+    lab.on = 1;
+    lab.sk = lab.pos - 0.001;
+    lab.hold = 0;
+    s.onended = () => {
+      if (lab?.src === s && lab.on) labStop();
+    };
+    lab.q('[data-a=play]').textContent = '❚❚ Pause';
+  }
+  function labStop() {
+    if (lab) lab.want = 0;
+    if (!lab?.on) return;
+    lab.pos = labNow();
+    lab.on = 0;
+    try {
+      lab.src.stop();
+    } catch {}
+    bus(1);
+    lab.q('[data-a=play]').textContent = '▶ Play';
+  }
+  const labId = () => lab.v + '|' + lab.df0,
+    labList = () => (labMarks[labId()] ||= []);
+  function labMark(k) {
+    if (!lab.data) return;
+    const t = lab.sel ? lab.sel.t : labNow();
+    const L = labList();
+    L.push({ t: +t.toFixed(3), k });
+    L.sort((a, b) => a.t - b.t);
+    save('marks', labMarks);
+    labInfo();
+  }
+  const tm = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
+  /* where in the music a moment is: the bar, the beat, and how far behind it */
+  function labWhere(t) {
+    const B = lab.data.beats;
+    let i = B.findIndex((b) => b.t > t + 0.02) - 1;
+    if (i === -2) i = B.length - 1;
+    if (i < 0) return 'before the first beat';
+    const l = (B[i + 1]?.t || B[i].t + 60 / lab.data.bpm) - B[i].t,
+      u = (t - B[i].t) / l,
+      s = Math.round(u * 4) / 4,
+      off = (u - s) * l * 1000;
+    return `bar ${B[i].n}, beat ${B[i].k + 1}${['', ' and a quarter', ' and a half', ' and three quarters', ' and a whole'][Math.round(s * 4)]}${abs(off) > 12 ? ` (${off > 0 ? '+' : ''}${off.toFixed(0)} ms)` : ''}`;
+  }
+  function labWhy(c) {
+    if (c.st && c.why === 'on')
+      return `<b>${c.st.d.map((d) => LARW[d]).join(' ')}</b>, ${c.st.d.length > 1 ? 'a double' : 'a step'}${c.st.f !== undefined ? ', ' + ['left foot', 'right foot', 'both feet'][min(2, c.st.f)] : ''}.`;
+    const x = c;
+    return (
+      `<b>No step.</b> ${WHY[c.why]?.[0] || ''}` +
+      (x.why === 'close'
+        ? `: that one is ${abs(x.by - x.t).toFixed(2)} s away, the least is ${x.need.toFixed(2)} s.`
+        : x.why === 'full'
+          ? `: ${x.have} presses in these 4 seconds, room for ${x.max.toFixed(1)}.`
+          : x.why === 'peak'
+            ? `: it would be ${x.have} in one second, the most is ${x.max}.`
+            : x.why === 'fine'
+              ? `: it falls between the beats.`
+              : '.')
+    );
+  }
+  function labInfo(msg) {
+    const D = lab.data,
+      q = lab.q;
+    if (msg || !D) {
+      q('.inf').textContent = msg || 'Loading…';
+      if (!D) q('.leg').innerHTML = q('.mk').innerHTML = '';
+      return;
+    }
+    q('.leg').innerHTML = Object.entries(WHY)
+      .filter(([k]) => D.cnt[k])
+      .map(([k, [n, c]]) => `<span><i style="background:${c}"></i>${n}: ${D.cnt[k]}</span>`)
+      .join('');
+    const c = lab.sel || lab.hov,
+      t = lab.trk,
+      s = D.ps.length / max(1, D.beats[D.beats.length - 1].t - D.beats[0].t);
+    q('.inf').innerHTML = c
+      ? `${tm(c.t)}, ${labWhere(c.t)}. ${c.e !== undefined ? `Strength ${c.e.toFixed(2)}. ` : ''}${labWhy(c)}`
+      : `<b>${esc(lab.name)}</b>, ${DN[lab.df0]}: ${D.bpm.toFixed(1)} beats a minute, ${D.st.length} steps, ${s.toFixed(1)} presses a second${D.ft ? `, footing ${D.ft.lvl.toFixed(1)} of 10` : ''}. ${!t ? 'The page plays this tune itself, so the beats are exact.' : t.exact ? 'Beats read from the file.' : `Beats found by listening, ${t.conf > 0.8 ? 'quite sure' : t.conf > 0.5 ? 'fairly sure' : 'not sure'}${t.steady ? ', steady tempo' : ', the tempo moves'}.`}${t?.notes ? ' Steps come from the notes in the file.' : ''} Point at a coloured bar to see why. Press the arrows while it plays to compare your own steps.`;
+    const L = labList();
+    q('.mk').innerHTML =
+      MARKS.map((m, i) => `<button data-m="${i}">${i + 1}. ${m}</button>`).join('') +
+      (L.length || lab.taps.length ? '<button class="go" data-a="copy">Copy my marks</button>' : '') +
+      (lab.taps.length ? `<button data-a="taps">Clear ${lab.taps.length} own presses</button>` : '') +
+      L.map(
+        (m, i) =>
+          `<span><button data-g="${i}">${tm(m.t)} ${MARKS[m.k]}</button><button data-x="${i}" aria-label="Remove">✕</button></span>`,
+      ).join('');
+  }
+  /* everything somebody needs to see what you mean, as text */
+  function labText() {
+    const D = lab.data,
+      near = (t) => D.c.filter((c) => abs(c.t - t) < 0.09).sort((a, b) => abs(a.t - t) - abs(b.t - t))[0],
+      strip = (h) => h.replace(/<[^>]+>/g, ''),
+      tp = lab.taps,
+      hit = tp.filter((x) => D.st.some((s) => abs(s.t - x.t) < 0.135)).length,
+      un = D.st.filter(
+        (s) => tp.length && s.t >= tp[0].t - 0.2 && s.t <= tp[tp.length - 1].t + 0.2 && !tp.some((x) => abs(s.t - x.t) < 0.135),
+      ).length;
+    return [
+      `Scribble dog, song lab: ${lab.name}, ${DN[lab.df0]}${lab.car !== undefined ? ' (Career)' : ''}`,
+      `${D.bpm.toFixed(2)} bpm, first beat at ${D.beats[0].t.toFixed(3)} s, ${D.beats.length} beats, ${D.st.length} steps${lab.trk ? `, exact ${+!!lab.trk.exact}, sure ${lab.trk.conf?.toFixed(2)}, bar ${lab.trk.bar}` : ''}`,
+      `Rules: space ${GPN[opt.gap]}, doubles ${opt.dbl ? 'on' : 'off'}, easy footing ${opt.feet ? 'on' : 'off'}, most in a second ${D.X[0]}, average ${D.X[1]}, least gap ${D.X[2].toFixed(2)}`,
+      `Heard ${D.c.length}: ` +
+        Object.entries(D.cnt)
+          .map(([k, v]) => `${WHY[k][0].toLowerCase()} ${v}`)
+          .join(', '),
+      '',
+      'Marks:',
+      ...labList().map((m) => {
+        const c = near(m.t);
+        return `- ${tm(m.t)} ${MARKS[m.k]}. ${labWhere(m.t)}. ${c ? `Heard here: strength ${c.e?.toFixed(2)}, ${strip(labWhy(c))}` : 'Nothing heard here.'}`;
+      }),
+      ...(tp.length
+        ? [
+            '',
+            `Own presses: ${tp.length}. ${hit} fall on a step, ${tp.length - hit} where there is none, ${un} steps were not pressed.`,
+            tp
+              .map((x) => {
+                const c = near(x.t);
+                return (
+                  tm(x.t) +
+                  LARW[x.d] +
+                  (D.st.some((s) => abs(s.t - x.t) < 0.135) ? '' : c ? '(' + c.why + ' ' + c.e?.toFixed(2) + ')' : '(nothing)')
+                );
+              })
+              .join(' '),
+          ]
+        : []),
+    ].join('\n');
+  }
+  async function labCopy() {
+    const s = labText();
+    try {
+      await navigator.clipboard.writeText(s);
+      toast('Copied. You can paste it into the chat');
+    } catch {
+      const a = document.createElement('textarea');
+      a.value = s;
+      lab.el.append(a);
+      a.focus();
+      a.select();
+      a.onblur = () => a.remove();
+      toast('Copy this text, and press Esc to close it');
+    }
+  }
+  /* the lanes from top to bottom. h is a share of the height */
+  function labLanes(H) {
+    const L = [
+        ['top', 24],
+        ['Sound', 0.2],
+        ...(lab.data?.hits ? [['Notes in the file', 0.09]] : []),
+        ['What it hears', 0.24],
+        ...LARW.map((a) => [a, 0.075]),
+        ['You', 0.06],
+        ['Presses a second', 0.12],
+      ],
+      px = H - 24,
+      sum = L.slice(1).reduce((a, l) => a + l[1], 0);
+    let y = 0;
+    return Object.fromEntries(
+      L.map(([n, h], i) => {
+        const g = i ? (h / sum) * px : h,
+          o = [n, { y, h: g }];
+        y += g;
+        return o;
+      }),
+    );
+  }
+  function labAt(x, y) {
+    const D = lab.data;
+    if (!D || !lab.L) return null;
+    const h = lab.L['What it hears'],
+      a = lab.L['◀'],
+      z = lab.L['▶'],
+      t = lab.x + x / lab.z;
+    let b = null,
+      bd = 9;
+    if (y > h.y && y < h.y + h.h)
+      for (const c of D.c) {
+        const d = abs(c.t - t) * lab.z;
+        if (d < bd) {
+          bd = d;
+          b = c;
+        }
+      }
+    else if (y > a.y && y < z.y + z.h) {
+      const w = Math.floor((y - a.y) / a.h);
+      bd = 16;
+      for (const s of D.st) {
+        const d = abs(s.t - t) * lab.z;
+        if (d < bd && s.d.includes(w)) {
+          bd = d;
+          b = D.c.find((c) => c.st === s) || { t: s.t, st: s, why: 'on' };
+        }
+      }
+    }
+    return b;
+  }
+  function labDraw() {
+    if (!lab) return;
+    requestAnimationFrame(labDraw);
+    const D = lab.data,
+      dp = min(devicePixelRatio || 1, 2),
+      w = lab.box.clientWidth,
+      h = lab.box.clientHeight,
+      c = lab.cv,
+      mw = lab.map.parentNode.clientWidth,
+      mh = lab.map.parentNode.clientHeight;
+    lab.w = w;
+    fit(c, w * dp, h * dp);
+    fit(lab.map, mw * dp, mh * dp);
+    const x = c.getContext('2d'),
+      m = lab.map.getContext('2d');
+    x.setTransform(dp, 0, 0, dp, 0, 0);
+    m.setTransform(dp, 0, 0, dp, 0, 0);
+    x.clearRect(0, 0, w, h);
+    m.clearRect(0, 0, mw, mh);
+    const p = labNow();
+    if (lab.on && lab.fol && now() > (lab.hold || 0)) {
+      const to = p - (w * 0.35) / lab.z;
+      lab.x = abs(to - lab.x) * lab.z > w ? to : lab.x + (to - lab.x) * 0.25;
+    }
+    lab.x = clamp(lab.x, -1, max(-1, (lab.len || 0) - w / lab.z + 1));
+    if (lab.on && D) {
+      const e = p + lat() * lab.rate + 0.12 * lab.rate,
+        at = (t) => lab.t0 + (t - lab.p0) / lab.rate;
+      if (lab.beat)
+        for (const b of D.beats) if (b.t > lab.sk && b.t <= e) tone(b.k ? 1100 : 1650, at(b.t), 0.05, b.k ? 0.2 : 0.32, 'square');
+      if (lab.note)
+        for (const s of D.st)
+          if (s.t > lab.sk && s.t <= e) {
+            tone(520, at(s.t), 0.09, 0.4, 'triangle', 240);
+            hiss(at(s.t), 0.02, 0.35, 3500);
+          }
+      lab.sk = max(lab.sk, e);
+    }
+    const L = (lab.L = labLanes(h)),
+      X = (t) => (t - lab.x) * lab.z,
+      t0 = lab.x - 0.2,
+      t1 = lab.x + w / lab.z + 0.2,
+      ink = '#27408b',
+      R = (a, b, q, s, f) => {
+        x.fillStyle = f;
+        x.fillRect(a, b, q, s);
+      };
+    let odd = 0;
+    for (const k in L) {
+      if (k !== 'top') {
+        if (odd++ % 2) R(0, L[k].y, w, L[k].h, '#27408b0b');
+      }
+    }
+    if (!D) return;
+    // beats: a line through everything, thick on the first of a bar
+    x.textBaseline = 'middle';
+    x.font = '600 13px Outfit,sans-serif';
+    for (const b of D.beats) {
+      if (b.t < t0 || b.t > t1 || (lab.z < 34 && b.k)) continue;
+      const u = X(b.t);
+      R(u - (b.k ? 0.5 : 1.2), b.k ? 20 : 4, b.k ? 1 : 2.4, h, b.k ? '#27408b38' : '#27408b8c');
+      if (!b.k && (lab.z > 55 || b.n % 4 === 1)) {
+        x.fillStyle = ink;
+        x.fillText(b.n + (lab.z > 150 ? '  ' + tm(b.t) : ''), u + 5, 12);
+      }
+    }
+    if (lab.snd) {
+      const l = L.Sound,
+        s = lab.snd,
+        mid = l.y + l.h * 0.45;
+      x.fillStyle = '#7f96d6';
+      const st = max(1, Math.floor(s.fps / lab.z));
+      for (let i = max(0, Math.floor((t0 * s.fps) / st) * st); i < min(s.pk.length, t1 * s.fps); i += st) {
+        let v = 0,
+          a = 0;
+        for (let j = i; j < i + st && j < s.pk.length; j++) {
+          if (s.pk[j] > v) v = s.pk[j];
+          if (s.at[j] > a) a = s.at[j];
+        }
+        const u = X(i / s.fps),
+          bw = max(1, (st / s.fps) * lab.z);
+        v = (v / s.mx) * l.h * 0.42;
+        x.fillStyle = '#8ea3dc';
+        x.fillRect(u, mid - v, bw, v * 2);
+        a = a / s.ma;
+        if (a > 0.12) {
+          x.fillStyle = '#e0355a';
+          const g = a * l.h * 0.5;
+          x.fillRect(u, l.y + l.h - g, bw, g);
+        }
+      }
+    }
+    if (D.hits) {
+      const l = L['Notes in the file'],
+        mx = (D.hm ||= Math.max(...D.hits.map((h) => h[1])));
+      for (const q of D.hits) {
+        if (q[0] < t0) continue;
+        if (q[0] > t1) break;
+        const g = max(3, (q[1] / mx) * (l.h - 4));
+        R(X(q[0]) - 1, l.y + l.h - g - 2, 2, g, '#1f8a3b');
+      }
+    }
+    {
+      const l = L['What it hears'],
+        bw = clamp(lab.z * 0.05, 3, 12);
+      for (const q of D.c) {
+        if (q.t < t0 || q.t > t1) continue;
+        const g = max(4, ((q.e || 0.1) / D.em) * (l.h - 10)),
+          u = X(q.t) - bw / 2,
+          on = q.why === 'on';
+        x.globalAlpha = on ? 1 : 0.75;
+        R(u, l.y + l.h - g - 2, bw, g, WHY[q.why]?.[1] || '#999');
+        if (q === lab.sel || q === lab.hov) {
+          x.globalAlpha = 1;
+          x.strokeStyle = '#111';
+          x.lineWidth = 2;
+          x.strokeRect(u - 2, l.y + l.h - g - 4, bw + 4, g + 4);
+        }
+      }
+      x.globalAlpha = 1;
+    }
+    {
+      const CR = ['#3aa0e8', '#8a63d2', '#ff6b57', '#e09400'],
+        a = L['◀'];
+      x.textAlign = 'center';
+      for (const s of D.st) {
+        if (s.t < t0 || s.t > t1) continue;
+        const u = X(s.t),
+          z = min(a.h * 0.42, lab.z * 0.13 + 4, 17);
+        if (s.d.length > 1) {
+          const y = s.d.map((d) => L[LARW[d]].y + a.h / 2);
+          R(u - 2.5, Math.min(...y), 5, abs(y[0] - y[1]), ink);
+        }
+        for (const d of s.d) {
+          const y = L[LARW[d]].y + a.h / 2;
+          x.fillStyle = CR[d];
+          x.beginPath();
+          x.arc(u, y, z, 0, 7);
+          x.fill();
+          if (s.t <= p && s.t > p - 0.15 && lab.on) {
+            x.strokeStyle = '#111';
+            x.lineWidth = 3;
+            x.stroke();
+          }
+          if (z > 9) {
+            x.fillStyle = '#fff';
+            x.font = `800 ${z}px Outfit,sans-serif`;
+            x.fillText(LARW[d], u, y + 1);
+          }
+        }
+      }
+      const l = L.You;
+      for (const q of lab.taps) {
+        if (q.t < t0 || q.t > t1) continue;
+        const ok = D.st.some((s) => abs(s.t - q.t) < 0.135);
+        x.fillStyle = ok ? '#1f8a3b' : '#d2264a';
+        x.font = '800 15px Outfit,sans-serif';
+        x.fillText(LARW[q.d], X(q.t), l.y + l.h / 2);
+      }
+      x.textAlign = 'left';
+    }
+    {
+      const l = L['Presses a second'],
+        top = max(4, D.X[0] + 1);
+      x.fillStyle = '#ffb52e';
+      let i = 0,
+        j = 0;
+      const P = D.ps,
+        sp = max(2, Math.ceil(w / 500));
+      for (let u = 0; u < w; u += sp) {
+        const t = lab.x + u / lab.z;
+        while (i < P.length && P[i] < t - 0.5) i++;
+        while (j < P.length && P[j] < t + 0.5) j++;
+        const g = ((j - i) / top) * (l.h - 6);
+        x.fillRect(u, l.y + l.h - g, sp, g);
+      }
+      const y = l.y + l.h - (D.X[0] / top) * (l.h - 6);
+      R(0, y, w, 1.5, '#e0355a');
+      x.font = '600 12px Outfit,sans-serif';
+      x.fillStyle = '#b01f42';
+      x.textAlign = 'right';
+      x.fillText('most: ' + D.X[0], w - 8, y - 8);
+      x.textAlign = 'left';
+    }
+    for (const k of labList()) {
+      if (k.t < t0 || k.t > t1) continue;
+      const u = X(k.t);
+      R(u - 1, 20, 2, h, '#d2264a');
+      x.fillStyle = '#d2264a';
+      x.beginPath();
+      x.arc(u, L.Sound.y + 10, 10, 0, 7);
+      x.fill();
+      x.fillStyle = '#fff';
+      x.font = '800 13px Outfit,sans-serif';
+      x.textAlign = 'center';
+      x.fillText(k.k + 1, u, L.Sound.y + 11);
+      x.textAlign = 'left';
+    }
+    x.font = '600 12.5px Outfit,sans-serif';
+    for (const k in L) {
+      if (k === 'top') continue;
+      const t = k === 'Sound' ? 'Sound, attacks in red' : k,
+        tw = x.measureText(t).width;
+      R(6, L[k].y + 3, tw + 12, 18, '#fdfdf9d9');
+      x.fillStyle = ink;
+      x.fillText(t, 12, L[k].y + 12);
+    }
+    {
+      const u = X(p);
+      R(u - 1.5, 0, 3, h, '#111');
+      x.fillStyle = '#111';
+      x.beginPath();
+      x.moveTo(u - 8, 0);
+      x.lineTo(u + 8, 0);
+      x.lineTo(u, 11);
+      x.fill();
+    }
+    // the whole song at a glance: how busy it is, and the part that is shown below
+    {
+      const s = lab.snd,
+        k = mw / lab.len;
+      m.fillStyle = '#b7c4ea';
+      if (s)
+        for (let u = 0; u < mw; u += 2) {
+          let v = 0;
+          const a = Math.floor((u / k) * s.fps),
+            b = min(s.pk.length, a + Math.ceil((2 / k) * s.fps));
+          for (let i = a; i < b; i += 4) if (s.pk[i] > v) v = s.pk[i];
+          v = (v / s.mx) * mh * 0.46;
+          m.fillRect(u, mh / 2 - v, 2, v * 2);
+        }
+      m.fillStyle = ink;
+      for (const q of D.st) m.fillRect(q.t * k, mh - (q.d.length > 1 ? 14 : 8), 1.2, 14);
+      for (const q of labList()) {
+        m.fillStyle = '#d2264a';
+        m.fillRect(q.t * k - 1.5, 0, 3, mh);
+      }
+      m.fillStyle = '#ffb52e55';
+      m.fillRect(max(0, lab.x * k), 0, (w / lab.z) * k, mh);
+      m.fillStyle = '#111';
+      m.fillRect(p * k - 1, 0, 2, mh);
+    }
+  }
   /* ---------- screens: one vertical list at a time. ▲ ▼ move, ▶ goes in, ◀ goes back ---------- */
   let tt;
   function toast(s, ms = 3500) {
@@ -6772,7 +7726,12 @@
           save1();
         }
       },
-      L: () => [...diffs(() => start(d), d.key, d), { h: 'Tap the beat', s: 'If the timing feels off', go: startTap }, speedL()],
+      L: () => [
+        ...diffs(() => start(d), d.key, d),
+        { h: 'Tap the beat', s: 'If the timing feels off', go: startTap },
+        speedL(),
+        { h: 'Look inside', s: 'See how the steps are made', go: () => openLab(d) },
+      ],
     });
   }
   function pickLv(i) {
@@ -6789,7 +7748,11 @@
           save1();
         }
       },
-      L: () => [...diffs(() => play(i), i), speedL()],
+      L: () => [
+        ...diffs(() => play(i), i),
+        speedL(),
+        ...(SOLO ? [{ h: 'Look inside', s: 'See how the steps are made', go: () => openLab(null, i) }] : []),
+      ],
     });
   }
   /* the chart in numbers, once the song is loaded */
@@ -7192,6 +8155,7 @@
       { h: 'Controls', s: 'Buttons, timing', go: () => go(ctlS()) },
       { h: 'Rules', s: 'Failing, speed, spacing', go: () => go(ruleS()) },
       { h: 'Looks and sounds', s: 'Camera, effects, sounds of the presses, full screen', go: () => go(lookS()) },
+      ...(SOLO ? [{ h: 'Song lab', s: 'Debug: see the beats and why there is a step', go: () => openLab() }] : []),
       resetL(['ctl', 'rule', 'look'], 'all settings', 'Songs, scores and Career stay'),
     ],
   });
@@ -7607,6 +8571,7 @@
       if (trk?.sid === d.key) trk = null;
       one = d;
     }
+    if (lab) return labSong(one);
     wiz = calb = tap = null;
     audio();
     if (nav.length < 2 && !SOLO) go(games());
@@ -8353,6 +9318,7 @@
   }
   let woke = 0;
   function act(a) {
+    if (lab) return labTap(a);
     if (a === 'full') {
       document.fullscreenElement
         ? document.exitFullscreen()
@@ -8407,6 +9373,7 @@
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target;
+    if (lab && labKey(e)) return;
     if (tg.id === 'q') {
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault();
@@ -8696,6 +9663,11 @@
       return ac;
     },
     far,
+    get lab() {
+      return lab;
+    },
+    labText,
+    labNow,
     nav,
     CAREER,
     car,
