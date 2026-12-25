@@ -2990,8 +2990,8 @@
         ['Balloon up high: jump and pop, ▲ ▶ together', '00'],
         ['A bee in the sand: dig and bark, ▼ ◀ together', '11'],
         ['A bee from the very top: jump and bark, ▲ ◀ together', '22'],
-        ['Balloon down low: duck and pop, ▼ ▶ together', '33'],
-        ['A balloon and a bee: pop, turn round and bark, ◀ ▶ together', '44'],
+        ['Balloon on the ground: duck and pop, ▼ ▶ together', '33'],
+        ['A balloon and a bee: pop and bark at once, ◀ ▶ together', '44'],
         ['Treasure in the pit: jump in and grab it, ▲ ▼ together', '55'],
       ],
       [],
@@ -3189,20 +3189,22 @@
         du:
           (H(U) && H(D)
             ? clamp(290 / (s.px || 470), 0.4, 0.62)
-            : H(L) && (H(R) || H(D))
-              ? 0.62
-              : H(U)
-                ? n.pair
-                  ? 0.56
-                  : clamp(240 / (s.px || 470), 0.36, 0.52)
-                : H(D)
-                  ? 0.52
-                  : 0.36) / r.spb,
+            : H(L) && H(R)
+              ? 0.46
+              : H(L) && H(D)
+                ? 0.54
+                : H(U)
+                  ? n.pair
+                    ? 0.56
+                    : clamp(240 / (s.px || 470), 0.36, 0.52)
+                  : H(D)
+                    ? 0.52
+                    : 0.36) / r.spb,
       };
       const f = (k, o) => s.fx.push({ t: now(), k, c: n.c, ...o });
       if (H(U) && H(D)) f('pit');
       else {
-        if (H(R)) f('pop', { y: H(U) ? -285 : H(D) ? -62 : -126 });
+        if (H(R)) f('pop', { y: H(U) ? -285 : H(D) ? -40 : -126 });
         if (H(D) && !H(R)) f('dig', { no: H(L) });
       }
       if (r.streak % 8 === 0) f('love');
@@ -3231,7 +3233,7 @@
             }
             if (H(U)) tone(300, t, 0.16, 0.16 * v, 'square', 760);
             if (H(L)) {
-              const z = H(R) ? 0.27 : 0;
+              const z = H(R) || H(D) ? 0.05 : 0;
               tone(420, t + z, 0.08, 0.2 * v, 'sawtooth', 620);
               tone(440, t + z + 0.1, 0.1, 0.2 * v, 'sawtooth', 300);
             }
@@ -4018,23 +4020,27 @@
             4,
             '#fff',
           );
-        } else
+        } else if (UP) at(x + 58 + 16 * sway, GY - 285 + 12 * sin(b * 2 + n.b), () => balloon(CRAY[n.c], 35, 0), 0.1 * sway);
+        else
           at(
-            x + 58 + (UP ? 16 : 8) * sway,
-            GY + (UP ? -285 : -62) + (UP ? 12 : 6) * sin(b * 2 + n.b),
-            () => balloon(CRAY[n.c], UP ? 35 : 30, UP ? 0 : 14),
-            0.1 * sway,
+            x + 58 + 5 * sway,
+            GY - 1,
+            () => {
+              C.translate(0, -41);
+              balloon(CRAY[n.c], 30, 0);
+            },
+            0.09 * sway,
           );
-      }
+      } // the low one sits on the ground and rocks
       if (LF && !DN) {
         let u = 0,
           z,
           y,
           f;
         if (done) {
-          const ago = max(0, tn - n.ht - (RT ? 0.3 : 0));
+          const ago = max(0, tn - n.ht - (RT ? 0.05 : 0));
           z = PX - 105 - ago * 420;
-          y = GY + (UP ? -215 : -128) - ago * (UP ? 420 : 300);
+          y = GY + (UP ? -292 : -128) - ago * (UP ? 420 : 300);
           f = ago < 1.3 ? max(0.15, 1.05 - ago * 0.7) : 0;
         } else if (RT) {
           u = clamp(1 - (sec - 0.06) / 0.85);
@@ -4046,7 +4052,7 @@
         else if (UP) {
           u = clamp(1 - sec / 1.15);
           z = x - 175 * ease(u) + (1 - u) * 64 * sin(u * 13);
-          y = mix(-50, GY - 215, u);
+          y = mix(-70, GY - 292, u);
           f = mix(0.28, 1.05, u * u);
         } // from the very top of the page all the way down
         else {
@@ -4061,7 +4067,7 @@
             if (v > 0)
               el(
                 x - 175 * ease(v) + (1 - v) * 64 * sin(v * 13),
-                mix(-50, GY - 215, v) - 14,
+                mix(-70, GY - 292, v) - 14,
                 3.4 - i * 0.35,
                 3.4 - i * 0.35,
                 '#27408b66',
@@ -4070,10 +4076,10 @@
         if (f) at(z, y, () => bee(1, done), RT && !done ? -0.5 * sin(PI * u) : 0, done ? -f : f, f);
       }
       if (LF && DN && done && ago < 1.4) {
-        const e = max(0, ago - 0.1);
+        const e = max(0, ago - 0.05);
         at(
-          PX + 104 - e * 430,
-          GY - 44 - e * 470 + e * e * 150,
+          PX + 104 - e * 620,
+          GY - 44 - e * 560 + e * e * 190,
           () => bee(1),
           0.3 * sin(e * 16),
           max(0.2, 1 - e * 0.55),
@@ -4125,9 +4131,9 @@
       duck = A(D) && !jump,
       poke = A(R),
       bark = A(L),
-      digs = duck && !poke && (!bark || u < 0.42);
-    let dive = 0;
-    const turn = poke && bark && u >= 0.42;
+      digs = duck && !poke,
+      pair2 = bark && (poke || duck);
+    let dive = 0; // pair2: something in front and something behind, so he needs two heads
     if (jump) {
       ty = -(a.pair && !both ? 172 : both ? 132 : 122) * arc;
       tr0 = (u - 0.5) * 0.42;
@@ -4143,10 +4149,10 @@
           hy = -150;
           hr = -0.45;
         }
-      } else if (!bark) {
-        hx = 62;
-        hy = -84;
-        hr = 0.1;
+      } else {
+        hx = 66;
+        hy = -52;
+        hr = 0.18;
       }
     }
     if (poke) {
@@ -4170,17 +4176,15 @@
         hr = -0.35;
       }
     } // the body jumps as always. The head lets go, digs in the pit and flies after it
-    if (bark && !digs) {
-      if (poke && !turn) {
-        hx = 88;
-        hy = -122;
-        hr = -0.1;
-      } else {
-        if (poke) tx = 0;
-        hx = -34;
-        hy = jump ? -148 : -124;
-        hr = jump ? 0.3 : 0;
-      }
+    if (pair2 && poke) {
+      hx = 84;
+      hy = -122;
+      hr = -0.1;
+      tx = 16 * hold;
+    } else if (bark && !pair2) {
+      hx = -34;
+      hy = jump ? -148 : -124;
+      hr = jump ? 0.3 : 0;
     }
     if (s.dance && !on && !oops1 && !dead) {
       // on the title screen he dances and sings
@@ -4193,7 +4197,7 @@
       hr = 0.2 * sw - 0.5 * up;
       tx = 14 * sin((b * PI) / 2);
     }
-    const flip = bark && !digs && (!poke || turn),
+    const flip = bark && !pair2,
       fl = (tn - (s.fall ?? -9)) / max(0.3, 225 / (s.px || 470));
     if (fl > 0.1 && fl < 1 && !jump) {
       const z = (fl - 0.1) / 0.9;
@@ -4270,9 +4274,10 @@
       }
       P.sq = clamp(P.sq, -0.3, 0.34);
       P.hr += (hr + (dive ? 0 : P.r * 0.5) - P.hr) * go(20);
+      P.two = (P.two || 0) + ((pair2 && u < 0.86 ? 1 : 0) - (P.two || 0)) * go(pair2 ? 38 : 20);
       P.tw = (P.tw || 0) + ((flip ? 1 : 0) - (P.tw || 0)) * go(22);
     }
-    const pose = { x: P.x, y: P.y, r: P.r, cr: P.cr, hx: P.hx, hy: P.hy, hr: P.hr, e: P.e, g: G0, flip, tw: P.tw };
+    const pose = { x: P.x, y: P.y, r: P.r, cr: P.cr, hx: P.hx, hy: P.hy, hr: P.hr, e: P.e, g: G0, flip, tw: P.tw, two: P.two };
     P.h.push(pose);
     if (P.h.length > 40) P.h.shift();
     const cb = clamp(((s.h ?? 3) - 2) / 5),
@@ -4537,6 +4542,12 @@
             4,
           );
       };
+      if (o.two > 0.03) {
+        const z = clamp(o.two);
+        let w = mix(1, -1, z);
+        if (abs(w) < 0.16) w = w < 0 ? -0.16 : 0.16;
+        at(mix(o.hx, -42, z), mix(o.hy, -128 + 4 * sin(tn * 34), z) - 34 * sin(PI * z), head, 0.06 * sin(tn * 34) * z, w, 1);
+      } // the second head jumps out of the first one
       {
         let w = cos(PI * clamp(o.tw));
         if (abs(w) < 0.16) w = w < 0 ? -0.16 : 0.16;
@@ -4555,9 +4566,11 @@
       HY = GY - 3 + G0 + P.hy,
       mx = HX + (flip ? -62 : 62 * cos(P.hr) - 4 * sin(P.hr)),
       my = HY + 62 * sin(P.hr) * (flip ? 0 : 1) + 4;
-    if (bark && on && !digs && (!poke || (turn && P.tw > 0.7)))
+    if (bark && on)
       for (let i = 0; i < 3; i++) {
-        const d = flip ? -1 : 1,
+        const HX = pair2 ? PX - 42 + P.x : PX + P.hx,
+          HY = pair2 ? GY - 131 + G0 + P.y : GY - 3 + G0 + P.hy,
+          d = flip || pair2 ? -1 : 1,
           q = i * 17 + u * 16;
         C.globalAlpha = 1 - u * 0.7;
         S(
@@ -4786,7 +4799,7 @@
               d: 0,
               sp: 0.02,
             });
-            if (f.y > -250)
+            if (f.y === -126)
               emit({
                 n: 1,
                 x: PX + 128,
