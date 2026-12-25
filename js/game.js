@@ -1803,7 +1803,13 @@
       df = cs.df;
     }
     const L0 = g.lv[lv] || g.lv[0],
-      own = cs ? null : df === 5 ? drillR(drillOf()) : df === 4 ? ownOf(ownKey(song, lv)) : null,
+      own = cs
+        ? { ...cs.rec, d: opt.dbl ? cs.rec.d : 0 }
+        : df === 5
+          ? drillR(drillOf())
+          : df === 4
+            ? ownOf(ownKey(song, lv))
+            : null,
       rate = song ? song.rate || 1 : rateNow(),
       bpm = song ? song.bpm : Math.round(L0[4] * (cs ? cs.tempo : TEMPO[df])) * rate;
     const r = {
@@ -1837,9 +1843,9 @@
       car: car1,
       cs,
       own,
-      oid: own ? JSON.stringify(own) : '',
+      oid: own && !cs ? JSON.stringify(own) : '',
       dk: opt.dmix + '.' + opt.dset,
-      ft: own ? own.f : opt.foot ? opt.foot - 1 : cs ? (cs.i < 14 ? 0 : cs.i < 20 ? 1 : 2) : [0, 0, 1, 2][df] || 0,
+      ft: own ? own.f || 0 : opt.foot ? opt.foot - 1 : [0, 0, 1, 2][df] || 0,
       rate,
       mus: song
         ? {
@@ -1890,7 +1896,7 @@
     } else {
       const no = (i) => (g.skip && g.skip(i, lv)) || (df === 0 && i === 2 && kind !== 'prac'),
         all = cs
-          ? car.seen[car1] || opt.noex
+          ? opt.noex
             ? []
             : carLessons(g, cs)
           : kind !== 'prac'
@@ -2736,7 +2742,7 @@
     r.dmg = min(5, (r.dmg || 0) + 1);
     if (ac) aww(ac.currentTime);
     if (r.broke) return;
-    r.life = max(0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11, 0.07, 0.045][r.df]) * k);
+    r.life = max(r.cs?.safe ? 0.02 : 0, r.life - (r.cs ? r.cs.hurt : [0.045, 0.07, 0.095, 0.11, 0.07, 0.045][r.df]) * k);
     log(r);
     if (r.life <= 0 && opt.fail === 1) {
       r.back = 0;
@@ -3295,7 +3301,29 @@
       this.lay(r, c, m);
     },
     lay(r, l, m) {
-      if (r.own?.mix) return this.steps(r, drillNotes(r, l, m));
+      if (r.own?.mix) {
+        const k = drillNotes(r, l, m);
+        if (LAB) {
+          const on = new Set(k),
+            T = k.flatMap((n) => (n.pair ? [n.t, n.t] : [n.t])),
+            pg = r.own.pg || 0.3;
+          for (const n of l) {
+            const by = on.has(n) ? null : k.find((q) => abs(q.t - n.t) < (q.pair || n.pair ? pg : 0.085) - 0.012);
+            n.why = on.has(n) ? 'on' : by ? 'close' : 'plan';
+            if (by) {
+              n.by = by.t;
+              n.need = by.pair || n.pair ? pg : 0.085;
+            }
+          }
+          LAB.c.push(...l);
+          LAB.X = [
+            Math.max(1, ...T.map((t) => T.filter((x) => x >= t && x < t + 1).length)),
+            +(T.length / max(1, (r.end - m) * r.spb * r.rate)).toFixed(2),
+            r.own.mix[2] ? 0.085 : (r.spb * r.rate) / (r.own.mix[1] ? 2 : 1),
+          ];
+        }
+        return this.steps(r, k);
+      }
       const df = r.df,
         cs = r.cs,
         o = r.own,
@@ -5564,7 +5592,7 @@
       K = { ...FTK[ft], ...o.K },
       one = c ? c.one : [L, D, U, R],
       two = c ? c.two : o.two || (o.mix ? PR : pairsOn()),
-      draw = !c && !o.two && (o.mix || !opt.dmix) ? bagOf(r, two) : null,
+      draw = c ? (c.bag.length ? bagOf(r, c.bag) : null) : !o.two && (o.mix || !opt.dmix) ? bagOf(r, two) : null,
       few = one.length < 3,
       flat = (d) => (d.includes(L) && d.includes(R) ? 0 : d.includes(U) && d.includes(D) ? 0.35 : 0.75);
     if (o.rep) {
@@ -5585,21 +5613,38 @@
       );
       return G.flatMap((g, i) => g.map(() => h[i]));
     }
+    // crossed legs: ◀ ▼ ▶ or the like in a row. Who keeps switching feet has to go past the other foot
+    const cross = new Map();
+    let cw = 0.5;
+    if (o.cr)
+      for (let i = 0; i < keep.length - 3; i++) {
+        const q = keep.slice(i, i + 3);
+        if (q.some((n) => n.pair) || q[2].t - q[1].t > 0.75 || q[1].t - q[0].t > 0.75 || (cw += o.cr * 1.3) < 1) continue;
+        cw -= 1;
+        const s = r.R() < 0.5,
+          m = r.R() < 0.5 ? D : U;
+        [s ? L : R, m, s ? R : L].forEach((d, k) => cross.set(q[k], d));
+        i += 4;
+      }
     const w = walkFeet(
       keep.map((n) => ({
         t: n.t,
-        o: n.pair
-          ? draw
-            ? [{ d: draw(), w: 0 }]
-            : two.map((d) => ({
-                d,
+        o: cross.has(n)
+          ? [{ d: [cross.get(n)], w: 0 }]
+          : n.pair
+            ? draw
+              ? [{ d: draw(), w: 0 }]
+              : two.map((d) => ({
+                  d,
+                  w: r.R() * 1.3 + flat(d) * [1, 0.45, 0.2][ft] - (d.includes(U) && d.includes(D) ? 0.45 : 0),
+                }))
+            : one.map((d) => ({
+                d: [d],
                 w:
-                  r.R() * 1.3 +
-                  (c && c.fresh.length && !c.fresh.includes(d) ? 0.6 : 0) +
-                  (c ? 0 : flat(d) * [1, 0.45, 0.2][ft]) -
-                  (d.includes(U) && d.includes(D) ? 0.45 : 0),
-              }))
-          : one.map((d) => ({ d: [d], w: r.R() * (few ? 1.6 : K.j) + (d === U || d === D ? 0 : 0.06) })),
+                  r.R() * (few ? 1.6 : K.j) +
+                  (d === U || d === D ? 0 : 0.06) +
+                  (c && c.fresh.length && c.fresh.length < c.one.length && !c.fresh.includes(d) ? c.push : 0),
+              })),
       })),
       few ? 0 : K.l,
       K,
@@ -5756,7 +5801,7 @@
         ['They stay close, with more presses', { mix: [0.8, 0, 0] }],
         ['You turn sideways', { mix: [0.85, 0, 0], f: 1, K: { t: -0.55, r: 0.5 } }],
         ['You turn sideways, a bit quicker', { mix: [1, 0.3, 0], f: 1, K: { t: -0.6, r: 0.4 } }],
-        ['Crossed legs, if you keep switching feet', { mix: [1, 0.3, 0], f: 2, K: { x: -2.9, r: 0.3 } }],
+        ['Crossed legs: ◀ ▼ ▶ with left, right, left', { mix: [1, 0.3, 0], f: 2, K: { r: 0.3 }, cr: 0.16 }],
       ],
     ],
     repeat: [
@@ -5804,6 +5849,7 @@
       }
       if (x.two) o.two = x.two;
       if (x.rep) o.rep = x.rep;
+      if (x.cr) o.cr = x.cr;
       o.f = max(o.f, x.f || 0);
       Object.assign(o.K, x.K);
     }
@@ -6406,57 +6452,134 @@
           },
         ]
       : [];
-  /* ---------- the career: all built-in tunes in an order that teaches the game ----------
-   First single moves, one or two new ones at a time. After five songs the doubles come in, one kind after another. Then it only gets busier.
-   Every row: tune, new moves, presses a second on average, most in one second, beats between doubles.
-   Everything else changes by the same small step from song to song: tempo, what a miss costs, and the room between notes.
-   Quick notes (less than .3 seconds apart) start at song 15: fast says how many of all notes may be quick, row how many may follow each other */
+  /* ---------- the career: twenty small chapters of five steps each ----------
+   Where the numbers come from:
+     charts made by hand   The easiest level of the OutFox pack has about one step every 2.3 seconds, and it takes ten levels to get to three in a second. Doubles are there early
+                           but rare, ◀ ▶ and ▲ ▼ first and the corners later. Eighths come after that, then quick notes and crossed legs. The chapters keep that order and pace
+     research on learning  One step every two seconds suits even beginners over 60. People learn most when about 85 in 100 go well. A new thing is easier to get when it comes
+                           alone, and it sticks better when it is mixed with what you know already
+   So every chapter adds one thing. Its first step is slow and mostly that one thing, later steps mix it with the rest and get a bit busier. The next chapter starts slower again.
+   The third step opens the next chapter, the last two are for who wants more. Whoever knows it already can go to the third step at once.
+   Every row: name, what it is, new moves for step 1 and 2, beats a minute, presses a second for the five steps, and x: eighths (m1), quick notes (m2), beats between doubles (d), footing (f), and so on */
   const PARTS = [
-    [0, 'Part 1: First walk'],
-    [5, 'Part 2: Two at once'],
-    [12, 'Part 3: Out and about'],
-    [19, 'Part 4: Top dog'],
+    [0, 'First walk'],
+    [6, 'Two at once'],
+    [11, 'Between the beats'],
+    [17, 'Top dog'],
   ];
-  const CAREER = [
-    [0, 'U R', 0.8, 1],
-    [5, 'D', 0.8, 2],
-    [12, 'L', 0.9, 2],
-    [6, '', 1.05, 2],
-    [1, '', 1.2, 2],
-    [2, 'DR UR', 1.25, 3, 16],
-    [19, '', 1.35, 3, 16],
-    [7, 'UD', 1.45, 3, 16],
-    [13, 'LR', 1.55, 3, 8],
-    [17, 'DL UL', 1.65, 3, 8],
-    [14, '', 1.75, 3, 8],
-    [11, '', 1.85, 3, 8],
-    [8, '', 1.95, 3, 8],
-    [22, '', 2.05, 3, 8],
-    [10, '', 2.15, 4, 8],
-    [15, '', 2.3, 4, 8],
-    [20, '', 2.45, 4, 8],
-    [3, '', 2.6, 4, 8],
-    [9, '', 2.75, 5, 8],
-    [4, '', 2.95, 5, 8],
-    [16, '', 3.15, 5, 8],
-    [18, '', 3.4, 6, 4],
-    [21, '', 3.7, 6, 4],
-    [23, '', 4.1, 7, 4],
-  ].map(([lv, nw, avg, peak, every], i) => ({
-    i,
-    lv,
-    nw: nw ? nw.split(' ') : [],
-    avg,
-    peak,
-    every: every || 0,
-    df: i < 5 ? 0 : i < 14 ? 1 : i < 21 ? 2 : 3,
-    tempo: 0.9 + 0.0125 * i,
-    hurt: 0.045 + 0.0015 * i,
-    gap: i < 14 ? Math.max(0.5 / avg, 0.3) : i < 21 ? 0.185 : 0.155,
-    fast: i < 14 ? 0 : 0.05 + 0.04 * (i - 14),
-    row: i < 17 ? 2 : i < 20 ? 3 : i < 22 ? 4 : 6,
-    pg: 0.64 - 0.013 * i,
-  }));
+  const CHAP = [
+    ['Holes and balloons', 'Two arrows, and lots of time', ['U R'], 88, [0.36, 0.41, 0.46, 0.52, 0.58], { half: 1 }],
+    ['Digging', 'One more arrow: ▼', ['D'], 90, [0.38, 0.44, 0.5, 0.56, 0.64], { half: 1 }],
+    ['Bees', 'One more arrow: ◀', ['L'], 92, [0.4, 0.46, 0.53, 0.6, 0.68], { half: 1 }],
+    ['All four arrows', 'Nothing new, just a bit more', [], 98, [0.5, 0.57, 0.64, 0.72, 0.8], { half: 1 }],
+    [
+      'Same arrow again',
+      'The same arrow two or three times',
+      [],
+      96,
+      [0.55, 0.62, 0.7, 0.78, 0.88],
+      {
+        rep: [
+          [2, 2],
+          [2, 2],
+          [2, 3],
+          [2, 3],
+          [3, 4],
+        ],
+      },
+    ],
+    ['On the beat', 'Closer together, up to every beat', [], 98, [0.62, 0.72, 0.84, 1, 1.2], {}],
+    ['Balloon and bee', 'Your first double: ◀ ▶', ['LR'], 98, [0.55, 0.63, 0.73, 0.85, 1], { d: [16, 16, 8, 8, 8] }],
+    ['Treasure in a pit', 'A second double: ▲ ▼', ['UD'], 100, [0.6, 0.69, 0.8, 0.92, 1.08], { d: [16, 16, 8, 8, 8] }],
+    ['Up in the air', 'Doubles with ▲ in them', ['UR', 'UL'], 102, [0.65, 0.75, 0.87, 1, 1.16], { d: [16, 16, 8, 8, 8] }],
+    ['Down in the sand', 'Doubles with ▼ in them', ['DR', 'DL'], 104, [0.7, 0.81, 0.94, 1.08, 1.24], { d: [16, 16, 8, 8, 8] }],
+    [
+      'After a double',
+      'Your feet have to move on',
+      [],
+      106,
+      [0.78, 0.9, 1.04, 1.2, 1.36],
+      { d: [16, 8, 8, 8, 4], a: [6, 1.1, 0.3, -0.6, -1.2] },
+    ],
+    [
+      'Quick pairs',
+      'Now and then an arrow between two beats',
+      ['8'],
+      100,
+      [0.8, 0.92, 1.06, 1.22, 1.4],
+      { m1: [0.09, 0.125, 0.17, 0.22, 0.28], d: [0, 0, 16, 16, 16] },
+    ],
+    [
+      'A steady walk',
+      'Every beat, and faster music',
+      [],
+      122,
+      [1.05, 1.22, 1.4, 1.6, 1.85],
+      { d: [0, 16, 16, 16, 8], m1: [0, 0, 0.03, 0.06, 0.08] },
+    ],
+    [
+      'Turn sideways',
+      'One foot on ▲ or ▼, your body turns',
+      [],
+      116,
+      [1.1, 1.26, 1.45, 1.66, 1.9],
+      { f: 1, t: [-0.2, -0.3, -0.38, -0.45, -0.55], m1: [0, 0, 0.06, 0.1, 0.15], d: [0, 0, 16, 16, 8] },
+    ],
+    [
+      'More quick pairs',
+      'Longer rows of quick arrows',
+      [],
+      110,
+      [1.25, 1.45, 1.66, 1.9, 2.2],
+      { m1: [0.2, 0.28, 0.36, 0.46, 0.6], d: [0, 16, 16, 16, 8] },
+    ],
+    [
+      'Off the beat',
+      'Between the beats, with nothing on the beat',
+      [],
+      108,
+      [1.2, 1.4, 1.62, 1.86, 2.1],
+      { m1: [0.18, 0.28, 0.4, 0.5, 0.62], off: 1, d: [0, 0, 16, 16, 16] },
+    ],
+    [
+      'Quick and double',
+      'Quick arrows and doubles together',
+      [],
+      118,
+      [1.5, 1.72, 1.98, 2.28, 2.6],
+      { m1: [0.2, 0.28, 0.38, 0.48, 0.6], d: [16, 8, 8, 4, 4], f: [0, 1, 1, 1, 1] },
+    ],
+    [
+      'Four in a beat',
+      'Very quick ones, in slow songs',
+      [],
+      90,
+      [1.5, 1.75, 2, 2.3, 2.65],
+      { m1: [0.35, 0.42, 0.5, 0.55, 0.6], m2: [0.09, 0.14, 0.22, 0.33, 0.46], d: [0, 16, 16, 16, 8] },
+    ],
+    [
+      'Crossed legs',
+      '◀ ▼ ▶ with left, right, left',
+      [],
+      122,
+      [1.6, 1.85, 2.12, 2.45, 2.8],
+      { f: 1, cr: [0.05, 0.08, 0.12, 0.16, 0.21], m1: [0.15, 0.22, 0.3, 0.4, 0.52], d: [0, 16, 16, 16, 8] },
+    ],
+    [
+      'Everything',
+      'All of it, step by step',
+      [],
+      132,
+      [2, 2.35, 2.75, 3.25, 3.9],
+      {
+        m1: [0.25, 0.34, 0.44, 0.56, 0.7],
+        m2: [0, 0.09, 0.12, 0.17, 0.26],
+        d: [8, 8, 8, 4, 4],
+        f: 1,
+        cr: [0.04, 0.05, 0.06, 0.08, 0.1],
+      },
+    ],
+  ];
   const PKEY = ['UR', 'DL', 'UL', 'DR', 'LR', 'UD'],
     SKEY = { U: 0, D: 1, R: 2, L: 3 },
     MOVN = {
@@ -6470,36 +6593,178 @@
       LR: 'a balloon and a bee ◀ ▶',
       DL: 'a bee in the sand ▼ ◀',
       UL: 'a hornet from the top ▲ ◀',
+      8: 'quick pairs',
     };
-  CAREER.forEach((c, i) => {
-    const all = CAREER.slice(0, i + 1).flatMap((x) => x.nw);
-    c.one = all.filter((m) => m.length === 1).map((m) => ({ U, D, L, R })[m]);
-    c.two = all.filter((m) => m.length === 2).map((m) => PR[PKEY.indexOf(m)]);
-    c.fresh = c.nw.filter((m) => m.length === 2).map((m) => PR[PKEY.indexOf(m)]);
-  });
-  const car = load('career', { done: [], pct: [], seen: [] }),
-    carN = () => {
-      let i = 0;
-      while (car.done[i]) i++;
-      return i;
+  const TIERS = 5,
+    PASS = 2,
+    GOODP = 85; // steps in a chapter, the step (from 0) that opens the next chapter, and what a good score is
+  const CAREER = (() => {
+    const o = [],
+      use = Array(24).fill(0),
+      last = Array(24).fill(-99),
+      tunes = ribbon.lv,
+      one = [],
+      two = [],
+      sw = { swing: 0.3, lofi: 0.28, reggae: 0.22, funk: 0.14, brk: 0.1 };
+    CHAP.forEach(([name, what, nw, bpm, rate, x], ch) => {
+      for (let t = 0; t < TIERS; t++) {
+        const i = o.length,
+          at = (v, n = 0) => (Array.isArray(v) ? (v[t] ?? n) : (v ?? n)),
+          nu = (nw[t] || '').split(' ').filter(Boolean),
+          want = bpm * (1 + 0.02 * (t - 1));
+        for (const m of nu) {
+          if (m.length === 2) two.push(m);
+          else if (m !== '8') one.push(m);
+        }
+        const fresh = nw
+          .slice(0, t + 1)
+          .join(' ')
+          .split(' ')
+          .filter((m) => m && m !== '8');
+        // the tune: close to the tempo that is wanted, not heard lately, and all of them about equally often. Quick notes want an even beat
+        let lv = 0,
+          best = 1e9;
+        tunes.forEach((l, k) => {
+          const d = abs(Math.log(l[4] / want)),
+            c =
+              d * 9 +
+              max(0, d - 0.14) * 60 +
+              use[k] * 0.45 +
+              max(0, 9 - (i - last[k])) * 1.2 +
+              (x.m2 ? (sw[l[1]] || 0) * 20 : 0) +
+              (i === 0 && k ? 9 : 0);
+          if (c < best) {
+            best = c;
+            lv = k;
+          }
+        });
+        use[lv]++;
+        last[lv] = i;
+        const tempo = clamp(want / tunes[lv][4], 0.84, 1.14),
+          b = tunes[lv][4] * tempo,
+          m1 = at(x.m1),
+          m2 = at(x.m2),
+          half = x.half && (rate[t] * 60) / b <= 0.5 ? 1 : 0,
+          m0 = clamp((rate[t] * 60) / b - m1 - m2, x.off ? 0.2 : 0.12, 1);
+        // doubles: at first only the new kind, then the new kind more often than the others, then all of them mixed
+        const P = (k) => PR[PKEY.indexOf(k)],
+          fd = fresh.filter((m) => m.length === 2),
+          bag = !two.length
+            ? []
+            : t === 0 && fd.length
+              ? fd.map(P)
+              : t === 1 && fd.length
+                ? [...fd, ...fd, ...two.filter((m) => !fd.includes(m)).slice(-2)].map(P)
+                : two.map(P);
+        const D3 = { U, D, L, R },
+          rec = {
+            mix: [m0, m1, m2],
+            half,
+            off: x.off && t > 1 ? 1 : 0,
+            d: two.length ? at(x.d) : 0,
+            pg: clamp(0.75 - 0.02 * ch - 0.03 * t, 0.3, 0.75),
+            f: at(x.f),
+            K: { ...(x.a ? { a: at(x.a) } : {}), ...(x.t ? { t: at(x.t), r: 0.4 } : {}) },
+            cr: at(x.cr),
+            rep: x.rep ? at(x.rep) : 0,
+            name,
+            id: 'c' + i,
+          };
+        o.push({
+          i,
+          ch,
+          t,
+          name,
+          what,
+          lv,
+          tempo,
+          nw: nu,
+          learn: nw
+            .slice(0, t + 1)
+            .join(' ')
+            .split(' ')
+            .filter(Boolean),
+          one: one.map((m) => D3[m]),
+          two: two.map(P),
+          bag,
+          fresh: fresh.filter((m) => m.length === 1).map((m) => D3[m]),
+          push: [0.4, 0.2, 0, 0, 0][t],
+          rec,
+          df: ch < 4 ? 0 : ch < 12 ? 1 : ch < 17 ? 2 : 3,
+          hurt: 0.034 + 0.0022 * ch + 0.003 * t,
+          safe: t === 0,
+        });
+      }
+    });
+    return o;
+  })();
+  /* what is done. Step i counts as known when it was finished, or skipped by doing well in a later one */
+  const car = (() => {
+    const c = { done: [], pct: [], skip: [], seen: {}, ...load('career2', {}) },
+      old = load('career', null);
+    if (!c.moved) {
+      c.moved = 1;
+      const n = old ? old.done.filter(Boolean).length : 0,
+        k = [0, 0, 0, 2, 3, 4, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 12, 13, 14, 14, 15, 15, 16, 16, 17][min(24, n)];
+      for (let i = 0; i < k * TIERS; i++) if (i % TIERS <= PASS) c.skip[i] = 1;
+      for (const x of CAREER.slice(0, k * TIERS)) for (const m of x.nw) c.seen[m] = 1;
+      c.from = k;
+    }
+    return c;
+  })(); // who was further in the old career keeps the chapters that belong to it
+  const carSave = () => save('career2', car),
+    carOk = (i) => !!(car.done[i] || car.skip[i]),
+    chOpen = (c) => c === 0 || carOk((c - 1) * TIERS + PASS),
+    carOpen = (i) => chOpen(Math.floor(i / TIERS)) && (i % TIERS === 0 || carOk(i - 1)),
+    chDone = (c) => carOk(c * TIERS + PASS);
+  /* the step to do next: first the way forward, and when all chapters are through, whatever is left */
+  const carNext = () => {
+    for (let c = 0; c < CHAP.length; c++)
+      if (chOpen(c) && !chDone(c)) for (let t = 0; t <= PASS; t++) if (!carOk(c * TIERS + t)) return c * TIERS + t;
+    for (let i = 0; i < CAREER.length; i++) if (!car.done[i]) return i;
+    return -1;
+  };
+  const carN = () => {
+      let n = 0;
+      for (let c = 0; c < CHAP.length; c++) n += chDone(c) ? 1 : 0;
+      return n;
     },
-    partOf = (i) => [...PARTS].reverse().find((p) => i >= p[0])[1],
+    partOf = (i) => [...PARTS].reverse().find((p) => CAREER[i].ch >= p[0])[1],
     stars = (n) => (n ? '★'.repeat(n) + '☆'.repeat(3 - n) : '');
-  /* the lessons at the start of a song: only what is new in it */
+  const carNm = (i) => `${CAREER[i].ch + 1}. ${CAREER[i].name}, ${DIFN[CAREER[i].t].toLowerCase()}`,
+    pace = (v) => (v < 0.95 ? `one press in ${(1 / v).toFixed(1)} seconds` : `${v.toFixed(1)} presses a second`);
+  /* the lessons at the start of a song: only what you have not learned yet */
   const carLessons = (g, c) =>
-    c.nw.filter((m) => m.length === 1 || opt.dbl).map((m) => (m.length === 1 ? g.les[0][SKEY[m]] : g.les[2][PKEY.indexOf(m)]));
+    c.learn
+      .filter((m) => !car.seen[m] && (m.length === 1 || opt.dbl))
+      .map((m) =>
+        m === '8'
+          ? ['Quick pairs: also press between two beats', 'ee']
+          : m.length === 1
+            ? g.les[0][SKEY[m]]
+            : g.les[2][PKEY.indexOf(m)],
+      );
   function carLearned(r) {
-    car.seen[r.car] = 1;
-    save('career', car);
-    if (CAREER[r.car].one.length === 4) taught.rib0 = taught.rib1 = 1;
-    if (CAREER[r.car].two.length === 6) taught.rib2 = taught.rib3 = 1;
+    for (const m of r.cs.learn) car.seen[m] = 1;
+    carSave();
+    if (r.cs.one.length === 4) taught.rib0 = taught.rib1 = 1;
+    if (r.cs.two.length === 6) taught.rib2 = taught.rib3 = 1;
     save('taught', taught);
   }
-  /* the next single move: any that he knows, now and then the same one again */
-  function carDir(r) {
-    const o = r.cs.one,
-      q = o.filter((d) => d !== r.last);
-    return (r.last = r.R() < (o.length < 3 ? 0.35 : 0.12) && r.last >= 0 ? r.last : q[Math.floor(r.R() * q.length)]);
+  /* a song is over. The third step done with a good score as a test makes the first two known as well */
+  let carTest = -1;
+  function carDone(r, pct) {
+    const i = r.car,
+      c = r.cs;
+    if (carTest === i && pct < GOODP && !carOpen(i)) {
+      car.pct[i] = max(car.pct[i] || 0, Math.floor(pct));
+      carSave();
+      return;
+    }
+    if (carTest === i) for (let k = i - 1; k >= c.ch * TIERS; k--) if (!car.done[k]) car.skip[k] = 1;
+    car.done[i] = max(car.done[i] || 0, pct >= 95 && r.rate >= 1 ? 3 : pct >= 80 ? 2 : 1);
+    car.pct[i] = max(car.pct[i] || 0, Math.floor(pct));
+    carSave();
   }
   /* ---------- the camera. The drawing stays exactly the same: it is only shown on sheets of paper that tilt in space ----------
    It turns around the dog, so the place where you step never moves. It changes slowly, on the phrases of the song, and it rests half of the time */
@@ -7593,6 +7858,7 @@
     peak: ['Busiest second is full', '#e0355a'],
     quick: ['Too many quick notes', '#1f9fd0'],
     few: ['Enough quick ones already', '#1f9fd0'],
+    plan: ['Not needed in this step of the career', '#a9b4cf'],
     quiet: ['The song is nearly silent here', '#cfc6b4'],
   };
   const MARKS = ['Note missing', 'Wrong note', 'Beat is off'],
@@ -7705,7 +7971,7 @@
         (lab.d && ![...own, ...INC, ...NOTES, ...TUNES].some((x) => x.key === lab.d.key)
           ? `<optgroup label="Chosen in the game">${o('s:' + lab.d.key, lab.d.t)}</optgroup>`
           : '') +
-        `<optgroup label="Career">${CAREER.map((c, i) => o('c:' + i, `${i + 1}. ${ribbon.lv[c.lv][0]}`)).join('')}</optgroup><optgroup label="Built-in tunes">${ribbon.lv.map((l, i) => o('t:' + i, l[0])).join('')}</optgroup>` +
+        `<optgroup label="Career">${CAREER.map((c, i) => o('c:' + i, carNm(i))).join('')}</optgroup><optgroup label="Built-in tunes">${ribbon.lv.map((l, i) => o('t:' + i, l[0])).join('')}</optgroup>` +
         [
           ['Recorded songs', INC],
           ['MIDI songs', NOTES],
@@ -7956,7 +8222,7 @@
     lab.trk = null;
     lab.car = car ? i : undefined;
     lab.lv = car ? CAREER[i].lv : i;
-    lab.name = (car ? 'Career ' + (i + 1) + '. ' : '') + ribbon.lv[lab.lv][0];
+    lab.name = (car ? 'Career ' + carNm(i) + ': ' : '') + ribbon.lv[lab.lv][0];
     lab.pos = 0;
     lab.x = -1;
     lab.taps = [];
@@ -8021,8 +8287,8 @@
       LAB = null;
     }
     lab.q('[data-df]').hidden = car !== undefined;
-    lab.q('[data-own]').hidden = !r.own;
-    if (r.own)
+    lab.q('[data-own]').hidden = !(r.own && !r.cs);
+    if (r.own && !r.cs)
       el4.forEach((s) => {
         const v = r.own[s.dataset.o];
         if (![...s.options].some((x) => +x.value === v)) s.add(new Option(v + ' a second', v));
@@ -8154,6 +8420,7 @@
       off = (u - s) * l * 1000;
     return `bar ${B[i].n}, beat ${B[i].k + 1}${['', ' and a quarter', ' and a half', ' and three quarters', ' and a whole'][Math.round(s * 4)]}${abs(off) > 12 ? ` (${off > 0 ? '+' : ''}${off.toFixed(0)} ms)` : ''}`;
   }
+  const labDf = () => (lab.car !== undefined ? 'career step ' + (lab.car + 1) : DN[lab.df0]);
   function labWhy(c) {
     if (c.st && c.why === 'on')
       return `<b>${c.st.d.map((d) => LARW[d]).join(' ')}</b>, ${c.st.d.length > 1 ? 'a double' : 'a step'}${c.st.f !== undefined ? ', ' + ['left foot', 'right foot', 'both feet'][min(2, c.st.f)] : ''}.`;
@@ -8188,7 +8455,7 @@
       s = D.ps.length / max(1, D.beats[D.beats.length - 1].t - D.beats[0].t);
     q('.inf').innerHTML = c
       ? `${tm(c.t)}, ${labWhere(c.t)}. ${c.e !== undefined ? `Strength ${c.e.toFixed(2)}. ` : ''}${labWhy(c)}`
-      : `<b>${esc(lab.name)}</b>, ${DN[lab.df0]}: level ${D.lvl.toFixed(1)}, ${D.bpm.toFixed(1)} beats a minute, ${D.st.length} steps, ${s.toFixed(1)} presses a second${D.ft ? `, footing ${D.ft.lvl.toFixed(1)} of 10` : ''}. ${!t ? 'The page plays this tune itself, so the beats are exact.' : t.exact ? 'Beats read from the file.' : `Beats found by listening, ${t.conf > 0.8 ? 'quite sure' : t.conf > 0.5 ? 'fairly sure' : 'not sure'}${t.steady ? ', steady tempo' : ', the tempo moves'}.`}${t?.notes ? ' Steps come from the notes in the file.' : ''} Point at a coloured bar to see why. Press the arrows while it plays to compare your own steps.`;
+      : `<b>${esc(lab.name)}</b>, ${labDf()}: level ${D.lvl.toFixed(1)}, ${D.bpm.toFixed(1)} beats a minute, ${D.st.length} steps, ${s.toFixed(1)} presses a second${D.ft ? `, footing ${D.ft.lvl.toFixed(1)} of 10` : ''}. ${!t ? 'The page plays this tune itself, so the beats are exact.' : t.exact ? 'Beats read from the file.' : `Beats found by listening, ${t.conf > 0.8 ? 'quite sure' : t.conf > 0.5 ? 'fairly sure' : 'not sure'}${t.steady ? ', steady tempo' : ', the tempo moves'}.`}${t?.notes ? ' Steps come from the notes in the file.' : ''} Point at a coloured bar to see why. Press the arrows while it plays to compare your own steps.`;
     const L = labList();
     q('.mk').innerHTML =
       MARKS.map((m, i) => `<button data-m="${i}">${i + 1}. ${m}</button>`).join('') +
@@ -8210,9 +8477,9 @@
         (s) => tp.length && s.t >= tp[0].t - 0.2 && s.t <= tp[tp.length - 1].t + 0.2 && !tp.some((x) => abs(s.t - x.t) < 0.135),
       ).length;
     return [
-      `Scribble dog, song lab: ${lab.name}, ${DN[lab.df0]}${lab.car !== undefined ? ' (Career)' : ''}`,
+      `Scribble dog, song lab: ${lab.name}, ${labDf()}${lab.car !== undefined ? ' (Career)' : ''}`,
       `${D.bpm.toFixed(2)} bpm, first beat at ${D.beats[0].t.toFixed(3)} s, ${D.beats.length} beats, ${D.st.length} steps, level ${D.lvl.toFixed(1)}${lab.trk ? `, exact ${+!!lab.trk.exact}, sure ${lab.trk.conf?.toFixed(2)}, bar ${lab.trk.bar}` : ''}`,
-      `Rules: space ${GPN[opt.gap]}, doubles ${opt.dbl ? 'on' : 'off'}, footing ${FTN[lab.r.ft]}${lab.r.own ? ', my own ' + ownId(lab.r.own) : ''}, most in a second ${D.X[0]}, average ${D.X[1]}, least gap ${D.X[2].toFixed(2)}`,
+      `Rules: space ${GPN[opt.gap]}, doubles ${opt.dbl ? 'on' : 'off'}, footing ${FTN[lab.r.ft]}${lab.r.own && !lab.r.cs ? ', my own ' + ownId(lab.r.own) : ''}, most in a second ${D.X[0]}, average ${D.X[1]}, least gap ${D.X[2].toFixed(2)}`,
       `Heard ${D.c.length}: ` +
         Object.entries(D.cnt)
           .map(([k, v]) => `${WHY[k][0].toLowerCase()} ${v}`)
@@ -9636,12 +9903,7 @@
           ? [
               {
                 h: 'Career',
-                s:
-                  carN() >= CAREER.length
-                    ? 'All ' + CAREER.length + ' songs done'
-                    : carN() || car.seen[0]
-                      ? `Song ${carN() + 1} of ${CAREER.length}: ${ribbon.lv[CAREER[carN()].lv][0]}`
-                      : 'Start here',
+                s: carNext() < 0 ? 'Every step done' : carN() || carOk(0) ? 'Next: ' + carNm(carNext()) : 'Start here',
                 go: () => go(careerS()),
               },
             ]
@@ -9854,37 +10116,95 @@
     clearTimeout(later);
     loadSong(d);
   }
+  /* the career: a page of chapters, and a page with the five steps of one chapter */
+  const carDots = (c) =>
+    [0, 1, 2, 3, 4].map((t) => (car.done[c * TIERS + t] ? '●' : car.skip[c * TIERS + t] ? '◐' : '○')).join('');
+  const carCard = (i) => {
+    const c = CAREER[i],
+      g = GAMES[cur],
+      q = stats(g, c.lv, c.df, undefined, i),
+      nw = c.learn.filter((m) => !car.seen[m]);
+    return `<h2>${esc(c.name)}</h2><p>${esc(DIFN[c.t])}. ${esc(c.what)}</p>${nw.length && !opt.noex ? `<p>New: ${esc(nw.map((m) => MOVN[m]).join(' and '))}. You learn it before the song starts.</p>` : ''}${statBox(q, max(4, q.peak))}${car.done[i] ? `<p>${stars(car.done[i])} Best: ${car.pct[i]}%</p>` : car.pct[i] ? `<p>Best try: ${car.pct[i]}%</p>` : ''}${c.safe ? '<p class="dim">You cannot fail this one.</p>' : ''}`;
+  };
+  const carRow = (i, h) => {
+    const c = CAREER[i],
+      q = stats(GAMES[cur], c.lv, c.df, undefined, i),
+      open = carOpen(i);
+    return {
+      lv: c.lv,
+      car: i,
+      lock: !open,
+      h: h || DIFN[c.t],
+      s: `${GAMES[cur].lv[c.lv][0]}, ${pace(q.avg)}`,
+      v: car.done[i] ? stars(car.done[i]) : !open ? 'Locked' : car.skip[i] ? 'Skipped' : '▶',
+      card: () => carCard(i),
+      go: () =>
+        open
+          ? carPlay(i)
+          : toast(chOpen(c.ch) ? `First finish ${DIFN[c.t - 1]}` : `First finish ${carNm((c.ch - 1) * TIERS + PASS)}`),
+    };
+  };
   const careerS = () => ({
     t: 'Career',
-    i: Math.min(carN(), CAREER.length - 1),
+    i: 0,
     L() {
-      const n = carN(),
-        g = GAMES[cur];
-      this.sub = n >= CAREER.length ? 'You finished it. Go for the stars!' : `${n} of ${CAREER.length} songs done`;
-      return CAREER.map((c, i) => {
-        const nm = g.lv[c.lv][0],
-          lock = i > n;
-        return {
-          lv: c.lv,
-          car: i,
-          lock,
-          h: `${i + 1}. ${nm}`,
-          s:
-            lvT(stats(g, c.lv, c.df, undefined, i)) +
-            '. ' +
-            (c.nw.length ? 'New: ' + c.nw.map((m) => MOVN[m]).join(', ') : c.two.length ? 'Singles and doubles' : 'Single moves'),
-          v: car.done[i] ? stars(car.done[i]) : lock ? 'Locked' : '▶',
-          go: () => (lock ? toast(`First finish ${n + 1}. ${g.lv[CAREER[n].lv][0]}`) : carPlay(i)),
-          card: () => {
-            const q = stats(g, c.lv, c.df, undefined, i);
-            return `<h2>${esc(nm)}</h2><p>${esc(partOf(i))}</p>${c.nw.length ? `<p>New here: ${esc(c.nw.map((m) => MOVN[m]).join(' and '))}. You learn it before the song starts.</p>` : ''}${statBox(q, max(4, q.peak))}${car.done[i] ? `<p>${stars(car.done[i])} Best: ${car.pct[i]}%</p>` : lock ? '<p class="dim">Still locked</p>' : ''}`;
-          },
-        };
-      }).concat(slidersL({ lv: CAREER[Math.min(carN(), CAREER.length - 1)].lv }));
+      const n = carNext(),
+        k = carN();
+      this.sub = n < 0 ? 'You did every single step. What a dog!' : `${k} of ${CHAP.length} chapters`;
+      const o = [];
+      if (n >= 0) o.push({ ...carRow(n, k || carOk(0) ? 'Go on' : 'Start here'), s: carNm(n), v: '▶' });
+      CHAP.forEach(([name, what], c) => {
+        const p = PARTS.find((p) => p[0] === c);
+        if (p) o.push(LAB_(p[1]));
+        const i = c * TIERS,
+          op = chOpen(c);
+        let t = 0;
+        while (t < TIERS - 1 && carOk(i + t)) t++;
+        o.push({
+          lv: CAREER[i + t].lv,
+          car: i + t,
+          lock: !op,
+          h: `${c + 1}. ${name}`,
+          s: what,
+          v: op ? carDots(c) : 'Locked',
+          card: () => carCard(i + t),
+          go: () => (op ? go(chapS(c)) : toast(`First finish ${carNm(i - TIERS + PASS)}`)),
+        });
+      });
+      return o.concat(slidersL({ lv: CAREER[max(0, n)].lv }));
     },
   });
-  const carPlay = (i) => {
+  const chapS = (c) => {
+    const i = c * TIERS;
+    let t = 0;
+    while (t < TIERS - 1 && carOk(i + t)) t++;
+    return {
+      t: CHAP[c][0],
+      sub: CHAP[c][1],
+      ch: c,
+      i: t,
+      L() {
+        const o = [];
+        for (let k = 0; k < TIERS; k++) {
+          if (k === PASS + 1) o.push(LAB_('If you want more'));
+          o.push(carRow(i + k));
+        }
+        if (!carOpen(i + PASS))
+          o.push(LAB_('Too easy?'), {
+            h: 'Skip to ' + DIFN[PASS].toLowerCase(),
+            s: `With ${GOODP}% you may go on to the next chapter`,
+            lv: CAREER[i + PASS].lv,
+            car: i + PASS,
+            card: () => carCard(i + PASS),
+            go: () => carPlay(i + PASS, 1),
+          });
+        return o.concat(slidersL({ lv: CAREER[i].lv }));
+      },
+    };
+  };
+  const carPlay = (i, test) => {
     ctx = null;
+    carTest = test ? i : -1;
     play(CAREER[i].lv, 'play', undefined, i);
   };
   const STYN = {
@@ -10767,8 +11087,8 @@
       failed = !!(r.dead || r.broke),
       raw = (g.free ? r.p / tot : earned(r)) * 100,
       pct = Math.floor(raw * 100) / 100,
-      kk = r.cs ? g.id + '.car.' + r.car : key(g, sng ? sng.sid : r.lv, r.df),
-      lvN = r.cs ? `song ${r.car + 1} of ${CAREER.length}` : dfN(r);
+      kk = r.cs ? g.id + '.car2.' + r.car : key(g, sng ? sng.sid : r.lv, r.df),
+      lvN = r.cs ? carNm(r.car) : dfN(r);
     const gr = failed ? 'F' : raw >= 100 ? 'AAA' : raw >= 93 ? 'AA' : raw >= 85 ? 'A' : raw >= 75 ? 'B' : raw >= 60 ? 'C' : 'D';
     mode = 'over';
     bus(1);
@@ -10856,12 +11176,7 @@
           .padStart(7, '0')
           .replace(/(\d)(\d{3})(\d{3})$/, '$1 $2 $3');
     const card = `<div class="res"><div class="gr${failed ? ' bad' : ''}">${gr}</div><div><h2>${esc(verdict)}</h2><div id="score">0 000 000</div><p>${pct.toFixed(2)}%${rec && old !== undefined ? ' <em>New best</em>' : ''}</p></div></div><p>${esc(line)}</p><div id="counts">${counts}</div><div id="graph">${graph}</div>${tl ? `<p>${esc(tl)}</p>` : ''}${cred ? `<p class="dim">${cred}</p>` : ''}`;
-    if (r.cs && !failed) {
-      const i = r.car;
-      car.done[i] = max(car.done[i] || 0, pct >= 95 && r.rate >= 1 ? 3 : pct >= 80 ? 2 : 1);
-      car.pct[i] = max(car.pct[i] || 0, Math.floor(pct));
-      save('career', car);
-    }
+    if (r.cs && !failed) carDone(r, pct);
     const lv = r.lv,
       s1 = sng && ctx?.L?.length > 1,
       out = (f) => () => {
@@ -10875,7 +11190,7 @@
       card: () => (fin ? card.replace('0 000 000', dg(goal)) : card),
       L: () =>
         r.cs
-          ? carEnd(r, failed, T)
+          ? carEnd(r, failed, T, pct)
           : [
               { h: 'Again', s: dfN(r), go: out(() => play(lv, r.kind, sng)) },
               ...timItems(T),
@@ -10931,43 +11246,104 @@
           },
         ]
       : [];
-  function carEnd(r, failed, T) {
+  /* what to do after a career song. About 85 in 100 is where people learn best: much less, and an easier step comes first. Much more, and you may skip one */
+  function carEnd(r, failed, T, pct) {
     const i = r.car,
-      nx = i + 1,
-      back = (f) => () => {
+      c = r.cs,
+      test = carTest === i && !car.done[i],
+      to = (k) => () => {
         nav.pop();
-        const s = top1();
-        if (s && s.t === 'Career') s.i = min(failed ? i : nx, CAREER.length - 1);
-        f();
+        while (nav.length > 1 && top1().t !== 'Career') nav.pop();
+        if (top1().t === 'Career' && k >= 0) nav.push(chapS(CAREER[k].ch));
       },
-      name = (k) => `${k + 1}. ${ribbon.lv[CAREER[k].lv][0]}`,
-      again = { h: 'Again', s: name(i), go: back(() => carPlay(i)) },
-      w = CAREER[nx]?.nw.length && !car.seen[nx] ? ', with something new' : '';
+      play1 = (k, t) => () => {
+        to(k)();
+        carPlay(k, t);
+      },
+      row = (h, k, t) => ({ h, s: carNm(k), go: play1(k, t) }),
+      again = row('Again', i, carTest === i),
+      easier = c.t > 0 ? i - 1 : c.ch > 0 ? i - TIERS + PASS : -1,
+      ez = easier >= 0 ? [row('One step easier', easier)] : [],
+      up = [],
+      nc = (c.ch + 1) * TIERS;
+    if (!failed && !test) {
+      if (c.t === PASS && nc < CAREER.length) {
+        up.push(
+          { ...row('Next chapter', nc), s: `${c.ch + 2}. ${CHAP[c.ch + 1][0]}: ${CHAP[c.ch + 1][1].toLowerCase()}` },
+          { ...row('Stay here a bit longer', i + 1), s: carNm(i + 1) },
+        );
+      } else if (c.t < TIERS - 1) {
+        up.push(row('Next step', i + 1));
+        if (pct >= 95 && c.t < PASS - 1 && !carOpen(i + 2))
+          up.push({ h: 'That was easy, skip one', s: `${carNm(i + 2)}. You need ${GOODP}%`, go: play1(i + 2, 1) });
+        if (c.t > PASS && nc < CAREER.length && !chDone(c.ch + 1)) up.push(row('Next chapter', nc));
+      } else {
+        const n = carNext();
+        up.push(
+          n < 0
+            ? {
+                h: 'You finished the career!',
+                s: 'All ' + CAREER.length + ' steps. What a dog!',
+                go: () => {
+                  to(-1)();
+                  draw();
+                },
+              }
+            : row('Go on', n),
+        );
+      }
+    }
+    if (test) ez[0] = { h: 'Start at the beginning', s: carNm(c.ch * TIERS), go: play1(c.ch * TIERS) };
     return [
       ...(failed
-        ? [again, ...slower(() => back(() => carPlay(i))())]
-        : nx < CAREER.length
-          ? [
-              { h: 'Next song', s: name(nx) + w, go: back(() => carPlay(nx)) },
-              again,
-              ...(r.rate < 1
-                ? [
-                    {
-                      h: 'Again at full speed',
-                      s: '100%, for a third star',
-                      go: back(() => {
-                        opt.rate = 100;
-                        save1();
-                        carPlay(i);
-                      }),
-                    },
-                  ]
-                : []),
-            ]
-          : [{ h: 'You finished the career!', s: 'All ' + CAREER.length + ' songs. What a dog!', go: back(draw) }, again]),
+        ? [
+            again,
+            ...ez,
+            ...slower(() => {
+              to(i)();
+              carPlay(i, carTest === i);
+            }),
+          ]
+        : test
+          ? [{ ...again, s: `You need ${GOODP}% to skip ahead` }, ...ez]
+          : pct < 70
+            ? [{ ...again, s: 'A bit better first? About 85% is a good moment to go on' }, ...ez, ...up]
+            : [...up, again]),
+      ...(!failed && r.rate < 1
+        ? [
+            {
+              h: 'Again at full speed',
+              s: '100%, for a third star',
+              go: () => {
+                opt.rate = 100;
+                save1();
+                to(i)();
+                carPlay(i);
+              },
+            },
+          ]
+        : []),
       ...timItems(T),
-      ...(failed ? [{ h: 'Show me the moves again', s: 'Tutorial', go: back(() => play(3, 'prac')) }] : []),
-      { h: 'Career', s: 'All songs', go: back(draw) },
+      ...(failed
+        ? [
+            {
+              h: 'Show me the moves again',
+              s: 'Tutorial',
+              go: () => {
+                to(i)();
+                play(3, 'prac');
+              },
+            },
+          ]
+        : []),
+      {
+        h: 'Career',
+        s: 'All chapters',
+        go: () => {
+          to(-1)();
+          draw();
+        },
+      },
       { h: 'Main menu', go: home },
     ];
   }
