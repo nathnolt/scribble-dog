@@ -686,6 +686,7 @@
     dbl: 1,
     cam: 1,
     song: 1,
+    opn: 0,
     fail: 0,
     calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
     off: 0,
@@ -4602,6 +4603,7 @@
       }
       if (s.pt.length > 170) s.pt.splice(0, s.pt.length - 170);
     };
+    s.art = { bee, balloon, emit };
     const pits = s.pt.length
       ? r.notes
           .filter((n) => (n.dir === U || (n.pair && n.pair.includes(U) && n.pair.includes(D))) && abs(n.b - b) * V < 1400)
@@ -4906,117 +4908,243 @@
     }
   }; // called when the scenery is done and the walk begins
   /* ---------- the title screen: the dog sings his own little song, and the letters hop to it ----------
-   32 bars that go round: he sings / he goes for a walk / he hums / he sings again with everybody */
-  const TBPM = 128,
-    TSPB = 60 / TBPM,
-    VOX = [],
-    TSONG = (() => {
-      const ev = Array.from({ length: 512 }, () => []),
-        add = (s, ...a) => ev[s % 512].push(a),
-        u = TSPB / 4;
-      const F = [53, 57, 60],
-        Dm = [53, 57, 62],
-        Bb = [53, 58, 62],
-        Cc = [52, 55, 60],
-        Am = [52, 57, 60],
-        Gm = [55, 58, 62],
-        RT = new Map([
-          [F, 41],
-          [Dm, 38],
-          [Bb, 46],
-          [Cc, 36],
-          [Am, 45],
-          [Gm, 43],
-        ]);
-      const A = [F, F, Dm, Dm, Bb, Cc, F, Cc],
-        B = [Bb, Am, Gm, Cc, Bb, Am, Gm, Cc],
-        Q = [F, Dm, Bb, Cc, F, Dm, Bb, Cc],
-        bars = [...A, ...B, ...Q, ...A];
-      // a phrase of two bars: scrib-ble dog, scrib-ble dog, la la la, arooo
-      const PH = [
-          [69, 69, 72, 69, 69, 67, 65, 67, 69, 72, 77],
-          [65, 65, 69, 65, 65, 64, 62, 64, 65, 69, 74],
-          [70, 70, 74, 74, 74, 72, 67, 69, 72, 74, 79],
-          [72, 72, 77, 77, 76, 72, 69, 70, 72, 79, 72],
-        ],
-        AT = [0, 3, 4, 8, 11, 12, 16, 19, 20, 24],
-        LEN = [2.6, 1, 3.6, 2.6, 1, 3.6, 2.6, 1, 3.4, 7.4],
-        SY = 'iuoiuoaaa';
-      const sing = (bar, p, o) =>
-        AT.forEach((s, i) => {
-          const at = bar * 16 + s,
-            how = i === 9,
-            m = p[i] + o;
-          VOX.push({ b: at / 4, d: LEN[i] / 4, g: how ? 4 : i < 6 ? i % 3 : 3, how });
-          add(at, 'sing', m - 12, LEN[i] * u, how ? ['w', p[10] + o - 12] : [SY[i], 0, i < 6 ? i % 3 : 2]);
-          if (o || bar >= 24) add(at, 'lead', how ? p[10] + o : m, LEN[i], 'bell', 0.45);
-        });
-      PH.forEach((p, i) => {
-        sing(i * 2, p, 0);
-        sing(24 + i * 2, p, 0);
+   There are five openings, each with a song of its own and its own way for the letters to arrive. Chance decides which one comes.
+   Every song has 32 bars that go round: he sings / he goes for a walk / he hums / he sings again with everybody */
+  const CH = {
+    F: [53, 57, 60, 41],
+    Dm: [53, 57, 62, 38],
+    Bb: [53, 58, 62, 46],
+    C: [52, 55, 60, 36],
+    Am: [52, 57, 60, 45],
+    Gm: [55, 58, 62, 43],
+    G: [55, 59, 62, 43],
+    A: [52, 57, 61, 45],
+  };
+  const OPEN = [
+    {
+      name: 'The pen',
+      bpm: 128,
+      k: 0,
+      A: 'F F Dm Dm Bb C F C',
+      B: 'Bb Am Gm C Bb Am Gm C',
+      Q: 'F Dm Bb C F Dm Bb C',
+      band: 'bounce',
+      top: 'marim',
+      arrive: 'pen',
+      meet: 'R U D L R U D LR UD',
+      at: [0, 3, 4, 8, 11, 12, 16, 19, 20, 24],
+      tune: [
+        [69, 69, 72, 69, 69, 67, 65, 67, 69, 72, 77],
+        [65, 65, 69, 65, 65, 64, 62, 64, 65, 69, 74],
+        [70, 70, 74, 74, 74, 72, 67, 69, 72, 74, 79],
+        [72, 72, 77, 77, 76, 72, 69, 70, 72, 79, 72],
+      ],
+    },
+    {
+      name: 'The bees',
+      bpm: 148,
+      k: 0,
+      A: 'Dm Dm Gm Gm C C F A',
+      B: 'Bb F Gm A Bb F C A',
+      Q: 'Dm Bb C A Dm Bb C A',
+      band: 'ska',
+      top: 'clar',
+      arrive: 'bees',
+      meet: 'L L UL R L DL U LR L',
+      at: [0, 2, 4, 8, 10, 12, 16, 18, 20, 22, 24],
+      tune: [
+        [62, 65, 69, 69, 67, 65, 62, 65, 69, 67, 69, 74],
+        [67, 70, 74, 74, 72, 70, 67, 70, 74, 72, 70, 74],
+        [72, 72, 76, 76, 74, 72, 67, 72, 76, 74, 72, 79],
+        [77, 76, 74, 72, 70, 69, 69, 73, 76, 74, 76, 81],
+      ],
+    },
+    {
+      name: 'The balloons',
+      bpm: 98,
+      k: 2,
+      A: 'F Am Bb C F Dm Gm C',
+      B: 'Dm Am Bb C Dm Am Gm C',
+      Q: 'Bb C Am Dm Bb C F C',
+      band: 'soft',
+      top: 'bell',
+      arrive: 'balloons',
+      meet: 'R R UR R D DR R LR R',
+      at: [0, 4, 8, 12, 16, 20, 24],
+      tune: [
+        [72, 69, 72, 77, 76, 72, 76, 81],
+        [74, 70, 74, 77, 76, 72, 72, 76],
+        [72, 77, 76, 72, 74, 69, 69, 74],
+        [70, 74, 72, 70, 67, 70, 72, 76],
+      ],
+    },
+    {
+      name: 'The dig',
+      bpm: 108,
+      k: 0,
+      A: 'Dm Dm G G Bb C Dm A',
+      B: 'Gm Dm Gm A Bb C Bb A',
+      Q: 'Dm G Dm G Bb C Bb A',
+      band: 'funk',
+      top: 'brass',
+      arrive: 'dig',
+      meet: 'D D UD R D DL D UD D',
+      at: [0, 3, 6, 8, 11, 14, 16, 19, 22, 24],
+      tune: [
+        [62, 62, 65, 67, 65, 62, 69, 67, 65, 69, 74],
+        [67, 67, 71, 74, 71, 67, 71, 69, 67, 71, 74],
+        [70, 70, 74, 77, 74, 70, 72, 74, 76, 76, 79],
+        [74, 72, 69, 67, 65, 62, 64, 69, 73, 76, 81],
+      ],
+    },
+    {
+      name: 'The parade',
+      bpm: 116,
+      k: -2,
+      A: 'F C F C Bb F Gm C',
+      B: 'Dm Am Bb F Gm Dm Gm C',
+      Q: 'F Bb F C F Bb C C',
+      band: 'march',
+      top: 'flute',
+      arrive: 'parade',
+      meet: 'U U R U D U L UD U',
+      at: [0, 4, 6, 8, 12, 16, 20, 22, 24],
+      tune: [
+        [72, 72, 69, 72, 77, 76, 74, 72, 72, 76],
+        [77, 77, 76, 74, 72, 76, 74, 72, 72, 79],
+        [74, 74, 70, 74, 77, 77, 76, 74, 72, 77],
+        [74, 70, 72, 74, 70, 72, 74, 76, 72, 76],
+      ],
+    },
+  ];
+  function openSong(o) {
+    if (o.ev) return o;
+    const ev = (o.ev = Array.from({ length: 512 }, () => [])),
+      vox = (o.vox = []),
+      u = (o.spb = 60 / o.bpm) / 4,
+      K = o.k,
+      add = (s, ...a) => ev[s % 512].push(a),
+      ch = (t) => t.split(' ').map((n) => CH[n].map((v) => v + K)),
+      bars = [...ch(o.A), ...ch(o.B), ...ch(o.Q), ...ch(o.A)],
+      SY = 'iuo',
+      n = o.at.length,
+      soft = o.band === 'soft';
+    // the sung part: four phrases of two bars. The last note of each one is a howl
+    const sing = (bar, p) =>
+      o.at.forEach((s, i) => {
+        const at = bar * 16 + s,
+          how = i === n - 1,
+          len = how ? 7.4 : ((o.at[i + 1] || 24) - s) * 0.88,
+          m = p[i] + K,
+          la = i >= 6 || soft;
+        vox.push({ b: at / 4, d: len / 4, g: how ? 4 : la ? 3 : i % 3, how });
+        add(at, 'sing', m - 12, len * u, how ? ['w', p[i + 1] + K - 12] : [la ? 'a' : SY[i % 3], 0, la ? 2 : i % 3]);
+        if (bar >= 24 || soft) add(at, 'lead', how ? p[i + 1] + K : m, len, 'bell', 0.45);
       });
-      // the walk: a marimba answers the feet
-      const M = [
-        [74, 77, 82, 77, 74],
-        [72, 76, 81, 76, 72],
-        [70, 74, 79, 74, 70],
-        [72, 76, 79, 84, 79],
-      ];
-      for (let b = 0; b < 8; b++)
-        M[b % 4].forEach((m, i) =>
-          add((8 + b) * 16 + [0, 3, 6, 10, 12][i], 'lead', m + (b > 3 && i === 2 ? 3 : 0) * 0, 2, 'marim', 1),
-        );
-      // humming, half as busy
-      [
-        [69, 72, 69, 65],
-        [69, 65, 62, 65],
-        [70, 74, 72, 70],
-        [67, 72, 76, 79],
-      ].forEach((p, i) =>
-        [0, 1].forEach((z) =>
-          p.forEach((m, j) => {
-            const at = (16 + i + z * 4) * 16 + j * 4;
-            add(at, 'sing', m - 12, 3.7 * u, ['m', 0, 2]);
-            VOX.push({ b: at / 4, d: 0.8, g: 3, hum: 1 });
-          }),
-        ),
+    o.tune.forEach((p, i) => {
+      sing(i * 2, p);
+      sing(24 + i * 2, p);
+    });
+    // the walk: an instrument answers the feet. Then he hums, half as busy
+    for (let b = 8; b < 16; b++) {
+      const c = bars[b],
+        m = [c[2], c[1] + 12, c[2] + 12, c[1] + 12, c[0] + 12];
+      (o.band === 'funk' ? [0, 3, 6, 11, 14] : soft ? [0, 4, 8, 12] : [0, 3, 6, 10, 12]).forEach((s, i) =>
+        add(b * 16 + s, 'lead', m[i] + 12 - (o.top === 'brass' ? 12 : 0), soft ? 3.6 : 2, o.top, o.top === 'marim' ? 1 : 0.8),
       );
-      bars.forEach((c, b) => {
-        const o = b * 16,
-          s = b >> 3,
-          r = RT.get(c),
-          q = s === 2,
-          full = s === 3,
-          n = r > 42 ? r - 12 : r;
-        add(o, 'bass', n + 12, 3, 'gtr');
-        add(o + 8, 'bass', n + 7 + (n + 7 < 43 ? 12 : 0), 3, 'gtr');
-        if (!q) add(o + 14, 'bass', n + 12, 1.6, 'gtr');
-        for (const i of q ? [4, 12] : [2, 6, 10, 14]) add(o + i, 'chord', c, 1.6, 'piano', q ? 0.7 : 0.95);
-        if (!q || b % 8 > 3) {
-          add(o, 'kick', q ? 0.55 : 0.9);
-          add(o + 8, 'kick', q ? 0.5 : 0.85);
-          if (!q) add(o + 11, 'kick', 0.45);
-        }
-        if (q) {
-          add(o + 4, 'rim', 0.9);
-          add(o + 12, 'rim', 0.9);
-        } else {
-          add(o + 4, full ? 'clap' : 'snare', 0.6);
-          add(o + 12, full ? 'clap' : 'snare', 0.65);
-        }
-        for (let i = 0; i < 16; i += 2) add(o + i, 'shk', i % 4 ? 1 : 0.5);
-        if (full) {
-          for (let i = 2; i < 16; i += 4) add(o + i, 'ohat', 0.5);
-          for (let i = 0; i < 16; i += 2) add(o + i, 'arp', c[(i / 2) % 3] + 24, 'saw', 0.7);
-        }
-        if (b % 8 === 7) {
-          [8, 10, 12, 13, 14, 15].forEach((i, k) => add(o + i, 'tom', 210 - k * 17, 0.55));
-        }
-        if (b % 8 === 0 && b) add(o, 'crash', 0.6);
+    }
+    for (let b = 16; b < 24; b++) {
+      const c = bars[b];
+      [c[2], c[1], c[0], b % 2 ? c[2] : c[1]].forEach((v, j) => {
+        const at = b * 16 + j * 4;
+        add(at, 'sing', v, 3.7 * u, ['m', 0, 2]);
+        vox.push({ b: at / 4, d: 0.8, g: 3, hum: 1 });
       });
-      VOX.sort((a, b) => a.b - b.b);
-      return ev;
-    })();
+    }
+    bars.forEach((c4, b) => {
+      const c = c4.slice(0, 3),
+        z = b * 16,
+        s = b >> 3,
+        q = s === 2,
+        full = s === 3,
+        r = c4[3],
+        n = r > 42 + K ? r - 12 : r,
+        B = o.band,
+        bass = (i, v, l) => add(z + i, 'bass', v, l, B === 'funk' ? 'slap' : soft ? 'sub' : 'gtr'),
+        fifth = n + 7 < 43 + K ? n + 19 : n + 7,
+        cho = (L, k, l, v) => L.forEach((i) => add(z + i, 'chord', c, l, k, v));
+      if (B === 'bounce') {
+        bass(0, n + 12, 3);
+        bass(8, fifth, 3);
+        if (!q) bass(14, n + 12, 1.6);
+        cho(q ? [4, 12] : [2, 6, 10, 14], 'piano', 1.6, q ? 0.7 : 0.95);
+        if (!q || b % 8 > 3) {
+          add(z, 'kick', q ? 0.55 : 0.9);
+          add(z + 8, 'kick', q ? 0.5 : 0.85);
+          if (!q) add(z + 11, 'kick', 0.45);
+        }
+      }
+      if (B === 'ska') {
+        [0, 4, 8, 12].forEach((i, k) => bass(i, k % 2 ? fifth : n + 12, 2.6));
+        cho(q ? [4, 12] : [2, 6, 10, 14], 'organ', 1.2, q ? 0.8 : 1.3);
+        if (!q) [0, 8].forEach((i) => add(z + i, 'kick', 0.85));
+        if (full) cho([2, 10], 'clav', 1, 0.6);
+      }
+      if (soft) {
+        bass(0, n + 12, 7);
+        bass(8, fifth, 7);
+        cho([0, 8], 'ep', 7, 0.8);
+        if (!q) [4, 6, 12, 14].forEach((i, k) => add(z + i, 'arp', c[k % 3] + 12, 'saw', 0.45));
+        if (full) add(z, 'kick', 0.5);
+      }
+      if (B === 'funk') {
+        [
+          [0, n + 12],
+          [3, n + 12],
+          [6, n + 24],
+          [10, n + 12],
+          [14, fifth],
+        ].forEach(([i, v], k) => (!q || k < 2) && bass(i, v, 1.7));
+        cho(q ? [4] : [2, 7, 10], 'clav', 1, 1);
+        if (!q) [0, 6, 11].forEach((i, k) => add(z + i, 'kick', k ? 0.6 : 0.9));
+      }
+      if (B === 'march') {
+        [0, 8].forEach((i, k) => bass(i, k ? fifth : n + 12, 3));
+        cho(q ? [4, 12] : [4, 6, 12, 14], 'piano', 1.4, 0.8);
+        [0, 8].forEach((i) => add(z + i, 'kick', q ? 0.45 : 0.8));
+        if (!q) [2, 3, 4, 6, 10, 11, 12, 14, 15].forEach((i) => add(z + i, 'snare', i % 4 ? 0.16 : 0.4));
+      }
+      if (q || soft) {
+        add(z + 4, 'rim', 0.9);
+        add(z + 12, 'rim', 0.9);
+      } else if (B !== 'march') {
+        add(z + 4, full ? 'clap' : 'snare', 0.6);
+        add(z + 12, full ? 'clap' : 'snare', 0.65);
+      }
+      for (let i = 0; i < 16; i += soft ? 4 : 2) add(z + i, 'shk', i % 4 ? 1 : 0.5);
+      if (full && !soft) {
+        for (let i = 2; i < 16; i += 4) add(z + i, 'ohat', 0.5);
+        if (B !== 'funk') for (let i = 0; i < 16; i += 2) add(z + i, 'arp', c[(i / 2) % 3] + 24, 'saw', 0.7);
+      }
+      if (b % 8 === 7 && !soft) [8, 10, 12, 13, 14, 15].forEach((i, k) => add(z + i, 'tom', 210 - k * 17, 0.55));
+      if (b % 8 === 0 && b) add(z, 'crash', soft ? 0.3 : 0.6);
+    });
+    vox.sort((a, b) => a.b - b.b);
+    return o;
+  }
+  let OP = null;
+  /* a new opening: never the same one twice in a row, also not after the page was closed */
+  function pickOpening() {
+    const n = opt.opn || 0;
+    let i = n - 1;
+    if (!n) {
+      const last = load('lastopen', {}).i;
+      do i = Math.floor(Math.random() * OPEN.length);
+      while (i === last);
+      save('lastopen', { i });
+    }
+    return (OP = openSong(OPEN[i]));
+  }
   /* a small voice: a buzz through two mouth shapes. He has no words, only vowels that sound like his name */
   I.sing = (t, m, d, [v, to, c]) => {
     const Z = { i: [430, 2300], u: [520, 1150], o: [620, 980], a: [880, 1450], m: [330, 820], w: [480, 1000] }[v],
@@ -5059,29 +5187,22 @@
 
   const titleMusic = () => ac && ac.state === 'running' && opt.song !== 0;
   function titleRun(live) {
+    const same = run?.title && OP && (!opt.opn || OPEN[opt.opn - 1] === OP);
+    if (!same) pickOpening();
     const r = newRun(GAMES[cur], 1, 1, live ? 'prev' : 'demo');
     r.title = 1;
     r.main = 8;
-    r.spb = TSPB;
+    r.spb = OP.spb;
     r.end = 8 + 128 * 60;
-    r.mus = { ev: TSONG, pr: [], root: 53, pent: PENT.maj, sw: 0.3, g: 0.85 };
+    r.mus = { ev: OP.ev, pr: [], root: 53 + OP.k, pent: PENT.maj, sw: 0.3, g: 0.85 };
     r.notes = [];
     r.cues = [];
     r.ci = 0;
     r.heat = 0;
     // what he meets on his walk, always in the same places of the song
-    const W = [
-      [34, [R]],
-      [38, [U]],
-      [42, [D]],
-      [46, [L]],
-      [50, [R]],
-      [52, [U]],
-      [54, [D]],
-      [58, [L, R]],
-      [62, [U, D]],
-      [127, [U]],
-    ];
+    const KEY = { U, D, L, R },
+      W = OP.meet.split(' ').map((d, i) => [[34, 38, 42, 46, 50, 52, 54, 58, 62][i], [...d].map((c) => KEY[c])]);
+    W.push([127, [U]]);
     for (let k = 0; k < 60; k++)
       W.forEach(([b, d], i) => r.n(8 + k * 128 + b, d[0], { c: (i + k) % 5, ...(d[1] !== undefined ? { pair: d } : {}) }));
     if (live) {
@@ -5091,7 +5212,8 @@
       r.t0 = ac.currentTime + 0.15 - 8 * r.spb;
       r.step = 32;
     } else r.t0 = now() - 8 * r.spb;
-    r.born = run?.title ? run.born : now();
+    r.born = same ? run.born : now();
+    r.fresh = !same;
     return r;
   }
   const LET = {
@@ -5210,13 +5332,159 @@
       sec = b < 8 ? 0 : m >> 5,
       at = top1();
     r.m = m;
-    r.vox = b < 8 ? [] : VOX.filter((v) => m >= v.b - 0.02 && m < v.b + v.d + 1.6);
+    r.vox = b < 8 ? [] : OP.vox.filter((v) => m >= v.b - 0.02 && m < v.b + v.d + 1.6);
     const n = r.vox.filter((v) => m < v.b + v.d).pop();
     s.px = SPD[opt.spd] || 470;
     s.h = 8;
     s.dance = sec === 1 ? 1 : n?.how ? 2 : 1;
     s.sing = n && !n.hum ? now() + 0.05 : 0;
     if (r.kind === 'demo' && titleMusic() && mode === 'levels') preview();
+  }
+  /* how a letter gets to its place, by opening. Gives the distance to that place, and what it brings along */
+  const HURRY = [3, 8, 0, 5, 10, 1, 6, 2, 9, 4, 7];
+  function arrive(r, i, w, t, m, b) {
+    const a = OP.arrive,
+      art = r.s.art,
+      X = 640 + w.x,
+      g = 470,
+      none = { x: 0, y: 0, r: 0 };
+    if (!art) return a === 'pen' ? none : null;
+    if (a === 'pen') return none;
+    if (a === 'bees') {
+      // a bee carries it in, puts it down and flies off
+      const u = (t - 0.1 - i * 0.21) / 1.05;
+      if (u <= 0) return null;
+      const e = 1 - (1 - clamp(u)) ** 3,
+        x = (1 - e) * (X1 - X + 140),
+        y = (1 - e) * -120 + Math.sin(u * 9 + i) * 16 * (1 - e),
+        q = u - 1;
+      return {
+        x,
+        y,
+        r: 0.22 * (1 - e) * Math.sin(u * 11),
+        over: (px, py) => {
+          if (q < 1.3)
+            at(
+              px + (q > 0 ? q * q * 260 * (i % 2 ? 1 : -1) : 0),
+              py - 62 - (q > 0 ? q * q * 420 : 0) + 4 * Math.sin(now() * 13 + i),
+              () => {
+                if (q <= 0) {
+                  C.lineWidth = 3;
+                  C.strokeStyle = PEN;
+                  C.beginPath();
+                  C.moveTo(-8, 14);
+                  C.lineTo(-10, 34);
+                  C.moveTo(8, 14);
+                  C.lineTo(10, 34);
+                  C.stroke();
+                }
+                art.bee(0.95);
+              },
+            );
+        },
+      };
+    }
+    if (a === 'balloons') {
+      // it floats up on a balloon of its own. Near the end of the song they pop, one after the other
+      const G = (r.s.gone ||= {}),
+        u = clamp((t - 0.15 - i * 0.13) / 2.3),
+        e = 1 - (1 - u) ** 3;
+      if (u <= 0) return null;
+      const fl = G[i] ? 0 : 1,
+        y = (1 - e) * (Y1 - 60) + fl * 9 * Math.sin((b * PI) / 2 + i * 0.8),
+        z = 24;
+      if (b >= 8 && m >= 96 + i && m < 120 && !G[i]) {
+        G[i] = now();
+        art.emit({
+          n: 14,
+          x: X,
+          y: 62,
+          c: [CRAY[(i + 2) % 5]],
+          vx: (r.s.px || 470) * 0.9,
+          sx: 330,
+          vy: -120,
+          sy: 300,
+          z: 7,
+          d: 0,
+          sp: 0.02,
+        });
+        if (r.kind === 'prev' && ac && B) {
+          const T = ac.currentTime;
+          hiss(T, 0.05, 0.16, 2600, 'highpass', B.all);
+          tone(700, T, 0.06, 0.08, 'square', 220, B.all);
+        }
+      }
+      const d = G[i] ? now() - G[i] : 0,
+        drop = d && d < 0.5 ? 26 * Math.sin((d / 0.5) * PI) : 0;
+      return {
+        x: fl * 6 * Math.sin((b * PI) / 4 + i),
+        y: y + drop,
+        r: fl * 0.05 * Math.sin((b * PI) / 2 + i),
+        over: (px, py) => {
+          if (!G[i]) at(px, py - 88, () => art.balloon(CRAY[(i + 2) % 5], z, 30), 0.08 * Math.sin((b * PI) / 2 + i));
+        },
+      };
+    }
+    if (a === 'dig') {
+      // it shoots out of the ground, turning over and over
+      const G = (r.s.gone ||= {}),
+        k = HURRY[i],
+        u = (t - 0.35 - k * 0.19) / 0.62;
+      if (u <= 0) return null;
+      if (!G[i]) {
+        G[i] = 1;
+        art.emit({
+          n: 15,
+          x: X,
+          y: g - 8,
+          c: ['#b98252', '#9c6b40', '#8a6038'],
+          vx: (r.s.px || 470) * 0.9,
+          sx: 210,
+          vy: -380,
+          sy: 200,
+          z: 6,
+          d: 0,
+          sp: 0.12,
+          ro: 1,
+        });
+      }
+      const v = clamp(u),
+        e = 1 - (1 - v) ** 2,
+        o = u > 1 ? Math.exp(-(u - 1) * 4) * Math.sin((u - 1) * 11) * 26 : 0;
+      return { x: 0, y: (1 - e) * 330 - 60 * Math.sin(v * PI) + o, r: (1 - e) * (i % 2 ? 6.28 : -6.28) };
+    }
+    // the parade: they march in on little legs and jump up when it is their turn
+    const hx = Math.max(X, 520),
+      far = X1 + 80 - hx,
+      walk = far / 620,
+      q = t - 0.1 - i * 0.27,
+      ph = now() * 13 + i;
+    if (q <= 0) return null;
+    const jp = clamp((q - walk) / 0.5),
+      on = q < walk,
+      x = on ? hx + far * (1 - q / walk) - X : (hx - X) * (1 - jp),
+      y = on ? g - 228 - 7 * abs(Math.sin(ph)) : (g - 228) * (1 - jp) - 150 * Math.sin(jp * PI) * (jp < 1 ? 1 : 0);
+    return {
+      x,
+      y,
+      r: on ? 0.07 * Math.sin(ph) : 0,
+      legs: () => {
+        const sw = on ? Math.sin(ph) * 13 : jp < 1 ? 16 : 9 * Math.sin(b * PI + i * PI),
+          k = w.w / 2;
+        C.lineCap = 'round';
+        C.lineWidth = 7;
+        C.strokeStyle = PEN;
+        for (const d of [-1, 1]) {
+          const fx = k + d * 9 + sw * d,
+            fy = (on ? 31 : 27) - (on ? 0 : 3 * d * Math.sin(b * PI));
+          C.beginPath();
+          C.moveTo(k + d * 9, 92);
+          C.lineTo(fx, 92 + fy);
+          C.lineTo(fx + 9, 92 + fy);
+          C.stroke();
+        }
+      },
+    };
   }
   function titleWords(r, b) {
     const dt = min(0.05, now() - (r.s.lt || now()));
@@ -5231,13 +5499,15 @@
       al = 1;
     if (al > 0.02)
       WORD.forEach((w, i) => {
-        const born = clamp((t - 0.12 - i * 0.1) / 0.45);
+        const born = OP.arrive === 'pen' || opt.calm ? clamp((t - 0.12 - i * 0.1) / 0.45) : 1;
         if (born <= 0) return;
+        const v0 = opt.calm ? { x: 0, y: 0, r: 0 } : arrive(r, i, w, t, m, b);
+        if (!v0) return;
         let hop = 0,
           tilt = 0,
           big = 0;
         for (const v of r.vox) {
-          const e = (m - v.b) * TSPB;
+          const e = (m - v.b) * OP.spb;
           if (v.how) {
             const q = clamp(e * 2) * clamp((v.b + v.d + 0.6 - m) * 2);
             hop += q * (16 + 15 * sin(b * PI - i * 0.55));
@@ -5269,10 +5539,11 @@
         tilt = L.r;
         C.save();
         C.globalAlpha = al;
-        C.translate(640 + w.x, y + 45);
-        C.rotate(tilt * A);
+        C.translate(640 + w.x + v0.x, y + 45 + v0.y);
+        C.rotate(tilt * A + v0.r);
         C.scale(sq * (1 + g), sq * (1 - g));
         C.translate(-w.w / 2, -90);
+        if (v0.legs) v0.legs();
         C.beginPath();
         w.p.forEach(([x, z], j) => {
           const e = i * 31 + x * 3 + z * 7,
@@ -5289,6 +5560,7 @@
         C.strokeStyle = CRAY[i % 5];
         C.stroke();
         C.restore();
+        v0.over?.(640 + w.x + v0.x, y + v0.y, L.r);
       });
     // little notes come out of his mouth
     const P = s.P;
@@ -5339,9 +5611,14 @@
   function carry(r) {
     const o = run;
     if (o && o.g === r.g && o !== r) {
+      if (r.fresh) {
+        r.s.pt = o.s.pt;
+        delete o.s.let;
+        delete o.s.gone;
+      }
       const a = o.s,
         s = r.s;
-      for (const k of ['pt', 'let', 'lt', 'wv', 'trip', 'dm', 'P', 'howl']) if (a[k] !== undefined) s[k] = a[k];
+      for (const k of ['pt', 'gone', 'let', 'lt', 'wv', 'trip', 'dm', 'P', 'howl']) if (a[k] !== undefined) s[k] = a[k];
       const bo = beat(o),
         bn = beat(r);
       r.sb = bo + (o.sb || 0) - bn;
@@ -6164,6 +6441,11 @@
       ),
       val('Title song', 'The dog sings on the first screen', opt.song === 0 ? 'Off' : 'On', () => {
         cyc('song', 2)();
+        preview();
+      }),
+      val('Opening', 'How the first screen begins', opt.opn ? OPEN[opt.opn - 1].name : 'Random', () => {
+        cyc('opn', OPEN.length + 1)();
+        if (run?.title) run.title = 0;
         preview();
       }),
       val('Step sounds', 'What you hear on every step', SFXN[opt.sfx || 0], () => {
