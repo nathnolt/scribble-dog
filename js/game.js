@@ -693,6 +693,7 @@
     opn: 0,
     vol: 100,
     feet: 1,
+    dogfx: 1,
     fail: 0,
     calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
     off: 0,
@@ -2521,6 +2522,87 @@
         tone(n(i) * 1.006, t + 0.008 * j, 0.34, 0.025 * v, 'sawtooth');
       });
   }
+  /* what the dog does, as sounds. All of them are made here: no recordings */
+  const DOGFX = {
+    /* a small dog: a buzz that jumps up and drops, through the shape of an open mouth, with some breath in it */
+    bark(t, v = 1, p = 1.3) {
+      const e = t + 0.24,
+        g = ac.createGain(),
+        a = g.gain,
+        sh = ac.createWaveShaper(),
+        c = new Float32Array(65);
+      for (let i = 0; i < 65; i++) c[i] = Math.tanh((i / 32 - 1) * 2.6);
+      sh.curve = c;
+      a.setValueAtTime(0, t);
+      a.linearRampToValueAtTime(0.23 * v, t + 0.012);
+      a.setValueAtTime(0.23 * v, t + 0.055);
+      a.exponentialRampToValueAtTime(0.001, t + 0.19);
+      g.connect(out);
+      const mix3 = ac.createGain();
+      mix3.gain.value = 1.5;
+      mix3.connect(sh);
+      sh.connect(g);
+      const F = [
+        [620, 2.6, 1],
+        [1250, 4, 0.7],
+        [2700, 5, 0.3],
+      ].map(([f, q, k]) => {
+        const n = ac.createGain();
+        n.gain.value = k;
+        n.connect(mix3);
+        const b = filt('bandpass', f * (0.8 + p * 0.18), q, n);
+        b.frequency.setValueAtTime(f * 0.75, t);
+        b.frequency.linearRampToValueAtTime(f * 1.12, t + 0.05);
+        b.frequency.linearRampToValueAtTime(f * 0.7, t + 0.17);
+        return b;
+      });
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(190 * p, t);
+      o.frequency.exponentialRampToValueAtTime(410 * p, t + 0.04);
+      o.frequency.exponentialRampToValueAtTime(170 * p, t + 0.18);
+      const s = ac.createBufferSource(),
+        ng = ac.createGain();
+      s.buffer = nbuf;
+      s.loop = true;
+      ng.gain.value = 0.5;
+      s.connect(ng);
+      for (const f of F) {
+        o.connect(f);
+        ng.connect(f);
+      }
+      o.start(t);
+      s.start(t, Math.random() * 0.5);
+      o.stop(e);
+      s.stop(e);
+    },
+    yap(t, v = 1) {
+      this.bark(t, v);
+      this.bark(t + 0.17, v * 0.85, 1.42);
+    },
+    pop(t, v = 1) {
+      hiss(t, 0.014, 0.95 * v, 1800);
+      tone(1250, t, 0.05, 0.5 * v, 'triangle', 150);
+      hiss(t + 0.008, 0.09, 0.34 * v, 900, 'bandpass');
+      tone(2100, t + 0.03, 0.09, 0.05 * v, 'sawtooth', 700);
+    },
+    jump(t, v = 1) {
+      v *= 1.35;
+      tone(210, t, 0.2, 0.3 * v, 'sine', 680);
+      tone(420, t + 0.01, 0.15, 0.09 * v, 'triangle', 1250);
+      hiss(t, 0.16, 0.1 * v, 1300, 'bandpass');
+      tone(120, t, 0.05, 0.22 * v, 'sine', 70);
+    },
+    dig(t, v = 1) {
+      v *= 1.6;
+      for (let i = 0; i < 5; i++) {
+        const z = t + i * 0.058;
+        hiss(z, 0.042, (0.5 - i * 0.05) * v, i % 2 ? 1050 : 1750, 'bandpass', out, 1.6);
+        hiss(z + 0.012, 0.03, 0.14 * v, 3800);
+        tone(135 - i * 6, z, 0.045, 0.2 * v, 'sine', 75);
+      }
+    },
+  };
   /* a press that was not asked for: a dead, wooden thud without any tune in it */
   const dull = (r) => {
     const v = SFXV[opt.sfx || 0];
@@ -3221,7 +3303,7 @@
             : H(L) && H(R)
               ? 0.46
               : H(L) && H(D)
-                ? 0.54
+                ? 0.66
                 : H(U)
                   ? n.pair
                     ? 0.56
@@ -3240,6 +3322,14 @@
       /* right on time: the bright version of the sound with a happy little run on top. A bit off: only the plain version */
       const v = SFXV[opt.sfx || 0],
         P = n.hit === 2;
+      if (opt.dogfx)
+        r.snd((t) => {
+          const k = P ? 1 : 0.75;
+          if (H(U)) DOGFX.jump(t, k);
+          if (H(D) && !H(R)) DOGFX.dig(t + (H(U) ? 0.1 : 0), k);
+          if (H(R)) DOGFX.pop(t, k);
+          if (H(L)) DOGFX.yap(t + (H(D) ? 0.21 : H(R) ? 0.05 : H(U) ? 0.07 : 0), k);
+        });
       if (v)
         r.snd((t) => {
           const up = (a, z = 0, l = 0.1, g = 0.05) =>
@@ -3247,27 +3337,8 @@
               tone(hz(r.pc(i)), t + z + k * g, 0.2, l * v, 'triangle');
               tone(hz(r.pc(i)) * 2, t + z + k * g, 0.12, l * 0.45 * v, 'sine');
             });
-          if (H(U) && H(D)) {
-            tone(300, t, 0.12, 0.14 * v, 'square', 560);
-            hiss(t + 0.18, 0.05, 0.2 * v, 1100, 'bandpass');
-            if (P) up([10, 12, 14, 17, 19], 0.22, 0.11);
-          } else {
-            if (H(R)) {
-              hiss(t, 0.05, 0.36 * v, 2600);
-              tone(H(U) ? 980 : H(D) ? 480 : 700, t, 0.06, 0.17 * v, 'square', 200);
-            }
-            if (H(D) && !H(R)) {
-              [0, 0.05, 0.1].forEach((q) => hiss(t + q, 0.05, 0.26 * v, 700 + q * 4000, 'bandpass'));
-              if (P) up([10, 12, 14], 0.17, 0.08);
-            }
-            if (H(U)) tone(300, t, 0.16, 0.16 * v, 'square', 760);
-            if (H(L)) {
-              const z = H(R) || H(D) ? 0.05 : 0;
-              tone(420, t + z, 0.08, 0.2 * v, 'sawtooth', 620);
-              tone(440, t + z + 0.1, 0.1, 0.2 * v, 'sawtooth', 300);
-            }
-          }
           if (P) {
+            if (H(D) && !H(R)) up(H(U) ? [10, 12, 14, 17, 19] : [10, 12, 14], H(U) ? 0.22 : 0.17, H(U) ? 0.11 : 0.08);
             up([10, 12, 14], 0, n.pair ? 0.13 : 0.1, 0.055);
             hiss(t + 0.03, 0.16, 0.045 * v, 8500);
           } else tone(hz(r.pc(7)), t, 0.11, 0.09 * v, 'triangle');
@@ -4104,16 +4175,33 @@
           }
         if (f) at(z, y, () => bee(1, done), RT && !done ? -0.5 * sin(PI * u) : 0, done ? -f : f, f);
       }
-      if (LF && DN && done && ago < 1.4) {
-        const e = max(0, ago - 0.05);
-        at(
-          PX + 104 - e * 620,
-          GY - 44 - e * 560 + e * e * 190,
-          () => bee(1),
-          0.3 * sin(e * 16),
-          max(0.2, 1 - e * 0.55),
-          max(0.2, 1 - e * 0.55),
-        );
+      if (LF && DN && done && ago < 1.5) {
+        const a = PX - 134,
+          h = GY - 150;
+        let z,
+          y,
+          ro = 0,
+          f = 1;
+        if (ago < 0.2) {
+          const e = ago / 0.2;
+          z = mix(PX + 104, a, e);
+          y = mix(GY - 44, h, e) - 150 * sin(PI * e);
+          ro = -0.7 * sin(PI * e);
+        } // out of the sand and over his back
+        else if (ago < 0.29) {
+          z = a + 4 * sin(tn * 70);
+          y = h + 3 * sin(tn * 55);
+          ro = 0.12 * sin(tn * 60);
+        } // a moment behind him, and then he yells
+        else {
+          const e = ago - 0.29;
+          z = a - e * 760;
+          y = h - e * 330 + e * e * 120;
+          ro = -e * 15;
+          f = max(0.15, 1 - e * 0.75);
+          for (let i = 1; i < 4; i++) el(z + i * 20 * f, y + i * 7 * f, 4 * f, 4 * f, '#27408b55');
+        }
+        at(z, y, () => bee(1), ro, f, f);
       }
       C.restore();
     }
@@ -4595,7 +4683,7 @@
       HY = GY - 3 + G0 + P.hy,
       mx = HX + (flip ? -62 : 62 * cos(P.hr) - 4 * sin(P.hr)),
       my = HY + 62 * sin(P.hr) * (flip ? 0 : 1) + 4;
-    if (bark && on)
+    if (bark && on && (!pair2 || poke || u * a.du * r.spb > 0.2))
       for (let i = 0; i < 3; i++) {
         const HX = pair2 ? PX - 42 + P.x : PX + P.hx,
           HY = pair2 ? GY - 131 + G0 + P.y : GY - 3 + G0 + P.hy,
@@ -6915,6 +7003,10 @@
       val('Press sounds', 'What you hear on every press', SFXN[opt.sfx || 0], () => {
         cyc('sfx', 4)();
         demoSfx();
+      }),
+      val('Dog sounds', 'Bark, pop, jump and dig', on(opt.dogfx), () => {
+        cyc('dogfx', 2)();
+        if (opt.dogfx && ac) DOGFX.yap(ac.currentTime + 0.05);
       }),
       { h: 'Full screen', s: 'Or press F', act: 1, go: () => act('full') },
     ],
