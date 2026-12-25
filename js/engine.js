@@ -30,7 +30,9 @@ function ENGINE(res) {
       mptP = null;
       throw e;
     }));
-  async function renderMod(raw, sr, prog, stop) {
+  async function renderMod(raw, sr, prog, stop, part) {
+    let sent = 0,
+      v0 = 0;
     const M = await mpt(),
       u = new Uint8Array(raw),
       f = M._malloc(u.length);
@@ -88,6 +90,19 @@ function ENGINE(res) {
           if (v) hits.push([i / sr, v]);
         }
         i += g;
+        if (part && i - sent >= sr * (sent ? 6 : 2)) {
+          if (!v0) {
+            let k0 = 0.05;
+            for (let k = 0; k < i; k++) k0 = max(k0, abs(l[k]), abs(r[k]));
+            v0 = min(1.2, 0.65 / k0);
+          }
+          part(
+            l.slice(sent, i).map((v) => v * v0),
+            r.slice(sent, i).map((v) => v * v0),
+            sent / sr,
+          );
+          sent = i;
+        }
         if (!(++c % 6000)) {
           prog?.(min(0.99, i / sr / dur));
           await nap();
@@ -306,7 +321,9 @@ function ENGINE(res) {
       gmP = null;
       throw e;
     }));
-  async function renderMidi(raw, sr, prog, stop) {
+  async function renderMidi(raw, sr, prog, stop, part) {
+    let sent = 0,
+      v0 = 0;
     const m = readMidi(raw);
     if (m.notes.length < 16) throw 3;
     const G = await gm(),
@@ -320,6 +337,19 @@ function ENGINE(res) {
       BL = 64;
     let c = 0;
     for (const n of m.notes) {
+      const up = min(N, Math.floor((n.t - lead) * sr));
+      if (part && up - sent >= sr * (sent ? 6 : 2)) {
+        if (!v0) {
+          let q = 0;
+          for (let i = 0; i < up; i += 7) q += l[i] * l[i];
+          v0 = min(4, 0.16 / (Math.sqrt(q / (up / 7)) || 0.05));
+        } // everything before this note is finished, so it can be heard already
+        const f = (v) => Math.tanh(v * v0) * 0.95;
+        part(l.slice(sent, up).map(f), r.slice(sent, up).map(f), sent / sr);
+        sent = up;
+        await nap();
+        if (stop?.()) return null;
+      }
       if (!(++c % 300)) {
         prog?.((0.9 * c) / m.notes.length);
         await nap();
@@ -1113,14 +1143,14 @@ function ENGINE(res) {
       const { loud, retap, grid, hit, make, ...o } = a;
       return { ...o, lo: a.bt.map((t) => loud(t)) };
     };
-  async function load(q, prog, stop) {
+  async function load(q, prog, stop, part) {
     let m = null,
       x;
     if (q.kind === 'pcm') {
       x = q.ch[0];
       if (q.ch[1]) for (let i = 0, y = q.ch[1]; i < x.length; i++) x[i] = (x[i] + y[i]) / 2;
     } else {
-      m = await (q.kind === 'midi' ? renderMidi : renderMod)(q.raw, q.sr, prog, stop);
+      m = await (q.kind === 'midi' ? renderMidi : renderMod)(q.raw, q.sr, prog, stop, part);
       if (!m || stop()) return null;
       x = new Float32Array(m.l.length);
       for (let i = 0; i < x.length; i++) x[i] = (m.l[i] + m.r[i]) / 2;

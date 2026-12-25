@@ -797,7 +797,7 @@
     bus(1);
   }
   function bus(v, spb = 0.5) {
-    // a fresh bus per run, so leaving a game cuts its music cleanly
+    if (typeof ear !== 'undefined') ear = null; // a fresh bus per run, so leaving a game cuts its music cleanly
     if (B) {
       const o = B;
       for (const n of [o.all, o.rs, o.ds]) n?.gain.setTargetAtTime(0, ac.currentTime, 0.03);
@@ -1676,6 +1676,7 @@
               q,
               (p) => postMessage({ t: 'prog', id: q.id, p }),
               () => cur !== q.id,
+              (l, r, at) => postMessage({ t: 'part', id: q.id, l, r, at }, [l.buffer, r.buffer]),
             );
           } else o = E.retap(q.key, q.taps);
           postMessage({ t: 'ok', id: q.id, o }, o?.l ? [o.l.buffer, o.r.buffer] : []);
@@ -1710,6 +1711,7 @@
         }
         if (!w) return;
         if (q.t === 'prog') return w.prog?.(q.p);
+        if (q.t === 'part') return w.part?.(q.l, q.r, q.at);
         delete wait[q.id];
         q.t === 'ok' ? w.ok(q.o) : w.no(q.x);
       };
@@ -1718,21 +1720,21 @@
       W = null;
       local = ENGINE(text());
     }
-    const ask = (q, move = [], prog) =>
+    const ask = (q, move = [], prog, part) =>
       new Promise((ok, no) => {
         const id = ++n;
         if (!W) {
           let live = () => eng.now !== id;
           eng.now = id;
-          return Promise.resolve(q.t === 'load' ? local.load(q, prog || (() => {}), live) : local.retap(q.key, q.taps)).then(
-            ok,
-            no,
-          );
+          return Promise.resolve(
+            q.t === 'load' ? local.load(q, prog || (() => {}), live, part) : local.retap(q.key, q.taps),
+          ).then(ok, no);
         }
         wait[id] = {
           ok,
           no,
           prog,
+          part,
           redo: () => {
             delete wait[id];
             no('redo');
@@ -1743,7 +1745,7 @@
     return {
       up: 0,
       now: 0,
-      load: (q, move, prog) => ask({ t: 'load', ...q }, move, prog),
+      load: (q, move, prog, part) => ask({ t: 'load', ...q }, move, prog, part),
       retap: (key, taps) => ask({ t: 'retap', key, taps }),
       stop() {
         this.now = 0;
@@ -1817,6 +1819,8 @@
       gt: 0,
       m: 0,
       errs: [],
+      tm: [],
+      st: [],
       streak: 0,
       bestS: 0,
       score: 0,
@@ -2095,6 +2099,7 @@
       r[q === 2 ? 'p' : q === 1 ? 'gt' : 'o']++;
       r.errs.push(ms);
     }
+    noteDown(r, n, ms * 1000, q);
     r.streak++;
     r.bestS = max(r.bestS, r.streak);
     if (n.live) r.score += Math.round((q === 2 ? 100 : q === 1 ? 75 : 40) * (1 + min(r.streak, 20) / 20));
@@ -2111,6 +2116,7 @@
   }
   function miss(r, n) {
     n.hit = -1;
+    noteDown(r, n, 0, 0);
     if (n.live) {
       r.m++;
       hurt(r);
@@ -2121,6 +2127,7 @@
   }
   const slip = (r, n, b) => {
     n.hit = -1;
+    noteDown(r, n, 0, 0);
     if (n.live) {
       r.m++;
       hurt(r);
@@ -2131,7 +2138,7 @@
   };
   function step(r, dir) {
     if (r.dead) return;
-    const b = beat(r) - opt.off / 1000 / r.spb;
+    const b = beat(r) - offOf(r) / 1000 / r.spb;
     if (r.g.input) return r.g.input(r, dir, b);
     const W = win()[2] / r.spb,
       t = now();
@@ -2150,6 +2157,7 @@
       return;
     }
     if (!c) {
+      if (!r.les) r.st.push({ t: tOf(r, b) - tOf(r, r.main), d: dir });
       r.g.stray(r, dir, b, 0.3);
       return;
     } // a loose press never costs anything and never blocks the next one
@@ -2177,7 +2185,7 @@
         }
     } else {
       const W = win()[2] / r.spb,
-        j = b - opt.off / 1000 / r.spb;
+        j = b - offOf(r) / 1000 / r.spb;
       for (const n of r.notes)
         if (n.no) {
           if (!n.hit && j - n.b > W) {
@@ -5902,6 +5910,458 @@
       ];
     },
   });
+  /* ---------- my timing: early or late, and what it depends on ----------
+   Two charts as in Project OutFox and Simply Love: how often you were how far off (smoothed a little, coloured by grade), and every press along the song.
+   Then the same presses in groups. If one arrow or one kind of note is off, shifting the timing does not help. If everything is off by the same amount, it does */
+  const timNow = (x) => x.m + x.v - opt.off - (songOff[x.id] || 0); // what an earlier song would give with the timing of now
+  const TC = ['#5fd068', '#3aa0e8', '#ffb12e', '#ff5b77'],
+    timLog = load('tim', []),
+    songOff = load('soff', {}),
+    offKey = (song, lv) => (song ? song.sid : 't' + lv),
+    offOf = (r) => opt.off + (songOff[offKey(r.song, r.lv)] || 0);
+  /* one line for every note that is over. dir2: all arrows of it, k: 0 on the beat, 1 eighth, 2 quicker */
+  function noteDown(r, n, ms, q) {
+    if (!n.live || r.demo) return;
+    const T = (b) => tOf(r, b) - tOf(r, r.main),
+      u = (((n.b - r.main) % 1) + 1) % 1,
+      p = r.tm[r.tm.length - 1];
+    r.tm.push({
+      t: T(n.b),
+      ms,
+      q,
+      d: n.pair || [n.dir],
+      k: u < 0.02 || u > 0.98 ? 0 : abs(u - 0.5) < 0.02 ? 1 : 2,
+      g: p ? T(n.b) - p.t : 9,
+      ad: p && p.d.length > 1 && !n.pair ? 1 : 0,
+    });
+  }
+  const med = (v) => {
+      if (!v.length) return 0;
+      const s = [...v].sort((a, b) => a - b),
+        h = s.length >> 1;
+      return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+    },
+    sdev = (v) => {
+      const m = v.reduce((a, b) => a + b, 0) / v.length;
+      return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / max(1, v.length - 1));
+    };
+  const sg = (v) => {
+      const x = Math.round(v);
+      return (x > 0 ? '+' : x < 0 ? '−' : '') + abs(x);
+    },
+    el_ = (v) => (v < 0 ? 'early' : 'late');
+  function timing(r) {
+    const hit = r.tm.filter((x) => x.q > 0),
+      v = hit.map((x) => x.ms),
+      n = v.length,
+      m = med(v),
+      sd = n > 1 ? sdev(v) : 0,
+      se = (x) => (1.25 * max(8, sdev(x))) / Math.sqrt(x.length),
+      len = r.tm.length ? r.tm[r.tm.length - 1].t : 1,
+      G = [];
+    const grp = (set, h, f) => {
+      const a = r.tm.filter(f),
+        b = a.filter((x) => x.q > 0).map((x) => x.ms);
+      if (a.length) G.push({ set, h, v: b, m: med(b), n: b.length, miss: a.length - b.length });
+    };
+    [
+      [L, '◀ left'],
+      [D, '▼ down'],
+      [U, '▲ up'],
+      [R, '▶ right'],
+    ].forEach(([d, h]) => grp('arrow', h, (x) => x.d.length === 1 && x.d[0] === d));
+    grp('arrow', 'Doubles', (x) => x.d.length > 1);
+    ['On the beat', 'Eighths', 'Sixteenths'].forEach((h, k) => grp('kind', h, (x) => x.k === k));
+    grp('kind', 'Right after a double', (x) => x.ad);
+    grp('kind', 'Quick notes', (x) => x.g < 0.35);
+    grp('kind', 'After a rest, over 1.2 s', (x) => x.g > 1.2 && x.g < 9);
+    for (let i = 0; i < 4; i++)
+      grp(
+        'song',
+        ['First quarter', 'Second quarter', 'Third quarter', 'Last quarter'][i],
+        (x) => min(3, Math.floor((x.t / len) * 4)) === i,
+      );
+    // does one group differ clearly from all others?
+    let odd = null;
+    for (const g of G) {
+      if (g.n < 8 || n - g.n < 8 || g.set === 'song') continue;
+      const rest = [...v];
+      for (const x of g.v) rest.splice(rest.indexOf(x), 1);
+      const d = g.m - med(rest),
+        z = (abs(d) / Math.hypot(se(g.v), se(rest))) * (abs(g.m) < abs(med(rest)) ? 0.5 : 1);
+      if (abs(d) >= 12 && z > (abs(g.m) < abs(med(rest)) ? 1.5 : 3) && (!odd || z > odd.z))
+        odd = { h: g.h, d, z, m: g.m, rest: med(rest) };
+    }
+    let drift = 0;
+    if (n >= 24) {
+      const mt = hit.reduce((a, x) => a + x.t, 0) / n,
+        mv = v.reduce((a, b) => a + b, 0) / n;
+      let a = 0,
+        b = 0;
+      for (const x of hit) {
+        a += (x.t - mt) * (x.ms - mv);
+        b += (x.t - mt) ** 2;
+      }
+      const s = a / max(1e-9, b),
+        e = sd / Math.sqrt(max(1e-9, b));
+      if (abs(s * len) >= 18 && abs(s / e) > 3.5) drift = s * len;
+    }
+    const id = offKey(r.song, r.lv),
+      others = timLog.filter((x) => x.id !== id).slice(-12),
+      usual = others.length >= 3 ? med(others.map(timNow)) : null,
+      shift = n >= 12 && abs(m) >= 10 && abs(m) > 2.5 * se(v) ? Math.round(m / 5) * 5 : 0;
+    // misses: was there a press close by?
+    const lost = { early: 0, late: 0, wrong: 0, none: 0 };
+    for (const x of r.tm)
+      if (x.q <= 0) {
+        const c = r.st.filter((s) => abs(s.t - x.t) < 0.32).sort((a, b) => abs(a.t - x.t) - abs(b.t - x.t)),
+          s = c.find((s) => x.d.includes(s.d));
+        if (s) {
+          const e = (s.t - x.t) * 1000;
+          lost[e < 0 ? 'early' : 'late']++;
+        } else lost[c.length ? 'wrong' : 'none']++;
+      }
+    const only = shift && usual !== null && abs(m - usual) >= 14; // this song is off, the others are not
+    return {
+      n,
+      m,
+      sd,
+      avg: n ? v.reduce((a, b) => a + b, 0) / n : 0,
+      err: n ? v.reduce((a, b) => a + abs(b), 0) / n : 0,
+      early: v.filter((x) => x < 0).length,
+      v,
+      G,
+      odd,
+      drift,
+      shift,
+      only,
+      usual,
+      lost,
+      id,
+      len,
+      hit,
+      all: r.tm,
+      win: win().map((x) => x * 1000),
+      name: r.song ? r.song.name : r.g.lv[r.lv][0],
+    };
+  }
+  const steady = (s) => (s < 18 ? 'Very steady' : s < 30 ? 'Steady' : s < 45 ? 'A bit uneven' : 'Uneven');
+  /* the answer in words */
+  function timSay(T) {
+    if (T.n < 12) return ['Too few presses to say much about your timing.'];
+    const o = [];
+    if (!T.shift) o.push('You are right on the beat.');
+    else
+      o.push(
+        `You press about ${abs(Math.round(T.m))} ms ${el_(T.m)}. ${Math.round((100 * (T.m < 0 ? T.early : T.n - T.early)) / T.n)}% of your presses are ${el_(T.m)}.`,
+      );
+    if (T.odd)
+      o.push(
+        `It depends on: ${T.odd.h.toLowerCase()}. There you are at ${sg(T.odd.m)} ms, everywhere else at ${sg(T.odd.rest)} ms.` +
+          (T.shift ? ' So shifting the timing would only move the problem.' : ''),
+      );
+    else if (T.drift)
+      o.push(
+        `You drift: from start to end you get ${abs(Math.round(T.drift))} ms ${T.drift < 0 ? 'earlier' : 'later'}.` +
+          (T.shift ? ' That can be you getting tired, or the beat that moves away.' : ''),
+      );
+    else if (T.shift)
+      o.push(
+        T.only
+          ? `In your other songs you are at ${sg(T.usual)} ms, so it is this song. Shift only this song.`
+          : T.usual !== null
+            ? 'It is the same in your other songs, and for every arrow. So shifting the timing helps.'
+            : 'It is about the same for every arrow and every kind of note, so shifting the timing should help.',
+      );
+    if (T.sd >= 45) o.push('Your presses are spread wide, so practise first. A shift matters less.');
+    return o;
+  }
+  /* how often you were how far off. The line is smoothed, like in Simply Love: with few presses a raw chart is only noise */
+  function timHist(v, W, hits, h = 150, small = 0) {
+    const w = 600,
+      X = (x) => w / 2 + (x / W[2]) * (w / 2 - 6),
+      s = v.length > 1 ? clamp(sdev(v) * 0.55 * v.length ** -0.2, 3, 14) : 5,
+      y = [];
+    let top = 0;
+    for (let x = -W[2]; x <= W[2]; x += 2) {
+      let a = 0;
+      for (const q of v) {
+        const u = (q - x) / s;
+        if (abs(u) < 4) a += Math.exp((-u * u) / 2);
+      }
+      y.push([x, a]);
+      top = max(top, a);
+    }
+    const base = h - (small ? 2 : 22),
+      H = base - (small ? 3 : 16),
+      Y = (a) => base - (a / (top || 1)) * H;
+    const reg = [
+      [-W[2], -W[1], 2],
+      [-W[1], -W[0], 1],
+      [-W[0], W[0], 0],
+      [W[0], W[1], 1],
+      [W[1], W[2], 2],
+    ];
+    let o = '';
+    for (const [a, b, c] of reg) {
+      const p = y.filter((q) => q[0] >= a - 2 && q[0] <= b + 2);
+      if (p.length)
+        o +=
+          `<rect x="${X(a)}" y="${base - H}" width="${X(b) - X(a)}" height="${H}" fill="${TC[c]}" opacity=".13"/>` +
+          (top
+            ? `<polygon fill="${TC[c]}" points="${X(max(a, p[0][0]))},${base} ${p.map((q) => X(clamp(q[0], a, b)).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')} ${X(min(b, p[p.length - 1][0]))},${base}"/>`
+            : '');
+    }
+    const m = med(v);
+    o += `<line x1="${w / 2}" x2="${w / 2}" y1="${base - H - 3}" y2="${base}" stroke="#27408b" stroke-width="2.5"/>`;
+    if (v.length)
+      o += `<line x1="${X(m)}" x2="${X(m)}" y1="${base - H - (small ? 2 : 4)}" y2="${base}" stroke="#d2264a" stroke-width="3" stroke-dasharray="6 4"/>`;
+    if (!small) {
+      o +=
+        `<text x="4" y="12">Early</text><text x="${w - 4}" y="12" text-anchor="end">Late</text>` +
+        (v.length
+          ? `<text x="${clamp(X(m), 60, w - 60) + (m < 0 ? -8 : 8)}" y="12" text-anchor="${m < 0 ? 'end' : 'start'}" fill="#d2264a">middle ${sg(m)} ms</text>`
+          : '') +
+        [-W[2], -W[1], -W[0], 0, W[0], W[1], W[2]]
+          .map((x, i) => `<text x="${clamp(X(x), 14, w - 14)}" y="${h - 5}" text-anchor="middle">${x ? sg(x) : '0'}</text>`)
+          .join('');
+    }
+    return `<svg class="tm" viewBox="0 0 ${w} ${h}" role="img" aria-label="How often you were how far off"${small ? ' preserveAspectRatio="none" style="height:34px"' : ''}>${o}</svg>`;
+  }
+  /* every press along the song. Above the line is early, below is late, a miss is a red line. As in OutFox */
+  function timScatter(T, h = 132) {
+    const w = 600,
+      W = T.win[2],
+      X = (t) => 4 + (t / max(1, T.len)) * (w - 8),
+      Y = (x) => 8 + ((x + W) / (2 * W)) * (h - 16);
+    let o = '';
+    for (const [a, c] of [
+      [T.win[2], 2],
+      [T.win[1], 1],
+      [T.win[0], 0],
+    ])
+      o += `<rect x="0" width="${w}" y="${Y(-a)}" height="${Y(a) - Y(-a)}" fill="${c === 2 ? '#fdfdf9' : 'none'}"/><rect x="0" width="${w}" y="${Y(-a)}" height="${Y(a) - Y(-a)}" fill="${TC[c]}" opacity=".12"/>`;
+    for (const x of T.all)
+      if (x.q <= 0) o += `<rect x="${X(x.t) - 0.8}" y="0" width="1.6" height="${h}" fill="${TC[3]}" opacity=".7"/>`;
+    o += `<line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="#27408b" stroke-width="1.5"/>`;
+    const r = T.hit.length > 300 ? 2 : 2.8;
+    for (const x of T.hit)
+      o += `<circle cx="${X(x.t).toFixed(1)}" cy="${Y(clamp(x.ms, -W, W)).toFixed(1)}" r="${r}" fill="${x.q === 2 ? '#2f9e3a' : x.q === 1 ? '#1f7fc4' : '#dd8a00'}"/>`;
+    // the middle as it moves: every point looks at 12 seconds around it
+    const p = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = (i / 40) * T.len,
+        q = T.hit.filter((x) => abs(x.t - t) < max(6, T.len * 0.06)).map((x) => x.ms);
+      if (q.length > 3) p.push(X(t).toFixed(1) + ',' + Y(med(q)).toFixed(1));
+    }
+    return `<svg class="tm" viewBox="0 0 ${w} ${h}" role="img" aria-label="Every press along the song">${o}<polyline points="${p.join(' ')}" fill="none" stroke="#d2264a" stroke-width="2.5"/><text x="5" y="14">Early</text><text x="5" y="${h - 5}">Late</text></svg>`;
+  }
+  const timRows = (T, set) =>
+    T.G.filter((g) => g.set === set)
+      .map(
+        (g) =>
+          `<div class="tr"><span>${g.h}<small>${g.n} hit${g.miss ? ', ' + g.miss + ' missed' : ''}</small></span>${timHist(g.v, T.win, 0, 40, 1)}<b>${g.n ? sg(g.m) + ' ms' : ''}</b></div>`,
+      )
+      .join('');
+  function timPage(T, go1) {
+    const H = (h, x) => `<h2>${h}</h2>${x}`,
+      V = [
+        [
+          'All presses',
+          'How far off, and when',
+          () =>
+            H(
+              'All presses',
+              timSay(T)
+                .map((x) => `<p>${esc(x)}</p>`)
+                .join('') +
+                timHist(T.v, T.win) +
+                timScatter(T) +
+                `<dl><div><dt>Middle</dt><dd>${sg(T.m)}</dd></div><div><dt>Average miss-by</dt><dd>${Math.round(T.err)}</dd></div><div><dt>Spread</dt><dd>${Math.round(T.sd)}</dd></div><div><dt>${steady(T.sd)}</dt><dd>${T.n}</dd></div></dl>`
+                  .replace('Average miss-by', 'Off by, on average')
+                  .replace(
+                    /<dt>(Very steady|Steady|A bit uneven|Uneven)<\/dt><dd>(\d+)/,
+                    (m, a, b) => `<dt>Presses</dt><dd>${b}`,
+                  ) +
+                `<p class="dim">In milliseconds. ${steady(T.sd)}: two out of three presses are within ${Math.round(T.sd)} ms of your own average.</p>`,
+            ),
+        ],
+        [
+          'By arrow',
+          'Is it one foot, or one side?',
+          () =>
+            H(
+              'By arrow',
+              timRows(T, 'arrow') +
+                '<p class="dim">The blue line is the beat, the red one is your middle. If only one arrow is off, it is the way to that arrow, not the timing.</p>',
+            ),
+        ],
+        [
+          'By kind of note',
+          'Eighths, after a double, after a rest',
+          () =>
+            H(
+              'By kind of note',
+              timRows(T, 'kind') +
+                '<p class="dim">Often early on quick notes: you rush. Late after a double: your feet need longer to get away.</p>',
+            ),
+        ],
+        [
+          'Through the song',
+          'Do you drift?',
+          () =>
+            H(
+              'Through the song',
+              timRows(T, 'song') +
+                timScatter(T) +
+                `<p class="dim">${T.drift ? `From start to end you get ${abs(Math.round(T.drift))} ms ${T.drift < 0 ? 'earlier' : 'later'}.` : 'No clear drift.'} The red line is your middle at every moment.</p>`,
+            ),
+        ],
+        [
+          'Misses',
+          'What happened there',
+          () => {
+            const l = T.lost,
+              n = l.early + l.late + l.wrong + l.none;
+            return H(
+              'Misses',
+              n
+                ? [
+                    ['Right arrow, but too early', l.early],
+                    ['Right arrow, but too late', l.late],
+                    ['Another arrow', l.wrong],
+                    ['Nothing pressed', l.none],
+                  ]
+                    .map(
+                      ([h, v]) =>
+                        `<div class="tr m"><span>${h}</span><i><u style="width:${(100 * v) / n}%"></u></i><b>${v}</b></div>`,
+                    )
+                    .join('') +
+                    '<p class="dim">Counted when there was a press within a third of a second. Nothing pressed can also mean that the mat did not notice your foot.</p>'
+                : '<p>No misses at all.</p>',
+            );
+          },
+        ],
+        [
+          'Last songs',
+          'Is it you, or this song?',
+          () =>
+            H(
+              'Last songs',
+              timLog
+                .slice(-9)
+                .reverse()
+                .map(
+                  (x) =>
+                    `<div class="tr l"><span>${esc(x.n)}<small>${x.e ? '' : 'beat found by listening, '}spread ${Math.round(x.s)}</small></span><i><u style="left:${50 + clamp((timNow(x) / T.win[2]) * 50, -50, 50)}%"></u></i><b>${sg(timNow(x))} ms</b></div>`,
+                )
+                .join('') +
+                '<p class="dim">Your middle in each song, with the timing as it is set now. All on the same side: shift the timing. Only one: shift that song.</p>',
+            ),
+        ],
+      ];
+    return {
+      t: 'My timing',
+      sub: T.name,
+      still: 1,
+      wide: 1,
+      card: () => V[min(V.length - 1, top1().i)][2](),
+      L: () => [
+        ...V.map(([h, s]) => ({
+          h,
+          s,
+          go: () => {
+            const s = top1();
+            s.i = wrap(s.i + 1, V.length);
+            draw();
+          },
+          act: 1,
+        })),
+        ...timShift(T),
+        ...(songOff[T.id]
+          ? [
+              {
+                h: 'Undo the shift of this song',
+                s: `It is ${sg(songOff[T.id])} ms now`,
+                act: 1,
+                go: () => {
+                  delete songOff[T.id];
+                  save('soff', songOff);
+                  T.done = 1;
+                  draw();
+                  toast('This song is back to the timing of all songs');
+                },
+              },
+            ]
+          : []),
+        { h: 'Back to the results', go: leave },
+      ],
+    };
+  }
+  /* the shift that the presses ask for, for all songs or only for this one */
+  function timShift(T) {
+    if (!T.shift || T.done) return [];
+    const s = T.shift,
+      done = (f) => () => {
+        f();
+        T.done = 1;
+        draw();
+        toast('Timing shifted. Play again to feel it.');
+      },
+      all = {
+        h: `Shift the timing by ${abs(s)} ms`,
+        s: `For every song. You land ${el_(s)}`,
+        act: 1,
+        go: done(() => {
+          opt.off = clamp(opt.off + s, -150, 250);
+          save1();
+        }),
+      },
+      one = {
+        h: `Shift only this song by ${abs(s)} ms`,
+        s: T.usual === null ? 'If other songs feel fine' : `Your other songs are at ${sg(T.usual)} ms`,
+        act: 1,
+        go: done(() => {
+          songOff[T.id] = clamp((songOff[T.id] || 0) + s, -200, 200);
+          save('soff', songOff);
+        }),
+      };
+    return T.only ? [one, all] : [all, one];
+  }
+  function timKeep(T, r) {
+    if (T.n < 12) return;
+    const i = timLog.findIndex((x) => x.id === T.id);
+    if (i >= 0) timLog.splice(i, 1);
+    timLog.push({
+      id: T.id,
+      n: T.name.slice(0, 40),
+      m: +T.m.toFixed(1),
+      s: +T.sd.toFixed(1),
+      v: offOf(r),
+      e: r.song ? +!!r.song.exact : 1,
+    });
+    if (timLog.length > 30) timLog.shift();
+    save('tim', timLog);
+  }
+  /* on the results: the shift when it would really help, and the way to the charts */
+  const timItems = (T) =>
+    T && T.all.length
+      ? [
+          ...(T.odd || T.sd > 60 ? [] : timShift(T).slice(0, 1)),
+          {
+            h: 'My timing',
+            s:
+              T.n < 12
+                ? 'Charts of your presses'
+                : T.odd
+                  ? 'Off on: ' + T.odd.h.toLowerCase()
+                  : T.shift
+                    ? `${abs(Math.round(T.m))} ms ${el_(T.m)}. See why`
+                    : 'Right on the beat. See the charts',
+            go: () => go(timPage(T)),
+          },
+        ]
+      : [];
   /* ---------- the career: all built-in tunes in an order that teaches the game ----------
    First single moves, one or two new ones at a time. After five songs the doubles come in, one kind after another. Then it only gets busier.
    Every row: tune, new moves, presses a second on average, most in one second, beats between doubles.
@@ -6837,11 +7297,16 @@
     PD = 'public domain (CC0)',
     AU = 'https://api.audius.co/v1',
     APP = 'app_name=ScribbleDog';
+  const DISK = location.protocol === 'file:'; // opened with a double click: then a browser lets no page read the files next to it, until you open the folder yourself
   const near = {};
   for (const f of LOCAL) near[f.id] = f; // songs.js lists the files that sit beside the game
   const beside = (d, id) => {
     const f = near[id];
-    return f ? { ...d, url: f.file, far: 0, js: /\.js$/.test(f.file) } : d;
+    return f
+      ? DISK && !/\.js$/.test(f.file)
+        ? { ...d, folder: f.file.split('/').pop() }
+        : { ...d, url: f.file, far: 0, js: /\.js$/.test(f.file) }
+      : d;
   };
   const INC =
     SOLO || NET || LOCAL.length
@@ -6868,6 +7333,7 @@
       a: f.a || 'songs folder',
       id: f.id,
       url: f.file,
+      folder: DISK ? f.file.split('/').pop() : undefined,
       js: /\.js$/.test(f.file),
       mod: TRACK.test(f.file.replace(/\.js$/, '')),
       lic: f.lic || 'from your songs folder',
@@ -6883,7 +7349,7 @@
     lic: 'from The Mod Archive',
     link: 'https://modarchive.org/module.php?' + id,
   });
-  const ARCH = NET ? CLASSICS.map((c) => arch(...c)) : [],
+  const ARCH = CLASSICS.map((c) => arch(...c)),
     mine = [];
   const surprise = () => {
     const id = 33000 + Math.floor(Math.random() * 179000),
@@ -6963,6 +7429,117 @@
       s.onerror = () => no(4);
       document.head.append(s);
     });
+  /* ---------- hear a song as soon as there is any sound of it ----------
+   Picking a song is about the music, not about steps. So the sound starts with the first piece that arrives: a part of the download, or the first seconds
+   that the tracker or MIDI player has made. Finding the beat and making steps goes on behind it, and then the dog joins in without a break in the music */
+  let ear = null; // {key, t0: when second 0 of the song was or would have been, g: volume, src: what plays now}
+  const mayHear = (k) =>
+    mode === 'levels' &&
+    ac &&
+    ac.state === 'running' &&
+    playWhen !== k &&
+    curD()?.key === k &&
+    !(run?.kind === 'prev' && run.song?.sid === k);
+  function earNew(key, from = 0) {
+    bus(0.75);
+    const g = ac.createGain();
+    g.gain.value = 0.85;
+    g.connect(B.all);
+    if (run?.demo) {
+      hush(run);
+      run.mh = 0.22;
+      run.dmg = 0;
+    }
+    return (ear = { key, g, t0: ac.currentTime + 0.05 - from, src: null });
+  }
+  /* one piece of a song that is being made, at its own second */
+  function hearPart(key, l, r, at, sr) {
+    if (ear?.key !== key) {
+      if (at > 0 || !mayHear(key)) return;
+      earNew(key);
+    }
+    const b = ac.createBuffer(2, l.length, sr),
+      s = ac.createBufferSource(),
+      w = ear.t0 + at,
+      n = ac.currentTime;
+    b.copyToChannel(l, 0);
+    b.copyToChannel(r, 1);
+    if (n > w + b.duration - 0.05) return;
+    s.buffer = b;
+    s.connect(ear.g);
+    s.start(max(w, n), max(0, n - w));
+    toast('');
+  }
+  /* a whole song, or everything of it that has come in. It takes over from what plays now, at the same place */
+  function hearAll(key, buf, part) {
+    if (ear?.key !== key) {
+      if (!mayHear(key)) return;
+      earNew(key, part ? 0 : min(16, buf.duration / 4));
+    }
+    const o = ear.g,
+      g = ac.createGain(),
+      n = ac.currentTime + 0.03,
+      p = n - ear.t0;
+    if (p > buf.duration - 0.1) return;
+    const s = ac.createBufferSource();
+    s.buffer = buf;
+    s.connect(g);
+    g.connect(B.all);
+    g.gain.setValueAtTime(ear.used ? 0 : 0.85, n);
+    if (ear.used) {
+      g.gain.linearRampToValueAtTime(0.85, n + 0.06);
+      o.gain.setValueAtTime(0.85, n);
+      o.gain.linearRampToValueAtTime(0, n + 0.06);
+      ear.src?.stop(n + 0.1);
+    }
+    s.start(max(n, ear.t0), max(0, p));
+    ear.g = g;
+    ear.src = s;
+    ear.used = 1;
+    toast('');
+  }
+  /* what you heard before, also a random song, so that you can find it again */
+  const RECENT = load('recent', []).filter((d) => d && d.key && d.t);
+  function heard(d) {
+    const i = RECENT.findIndex((x) => x.key === d.key);
+    if (i === 0) return;
+    if (i > 0) RECENT.splice(i, 1);
+    RECENT.unshift(d);
+    if (RECENT.length > 40) RECENT.pop();
+    save(
+      'recent',
+      RECENT.filter((x) => !x.file || x.folder).map(({ key, t, a, url, far, mod, id, lic, link, b, c, folder, js }) => ({
+        key,
+        t,
+        a,
+        url,
+        far,
+        mod,
+        id,
+        lic,
+        link,
+        b,
+        c,
+        folder,
+        js,
+      })),
+    );
+  }
+  const ALLS = () => [...INC, ...NOTES, ...TUNES, ...EXTRA, ...FREE, ...ARCH, ...mine],
+    recentL = () => {
+      const m = new Map(ALLS().map((d) => [d.key, d]));
+      return RECENT.map((d) => m.get(d.key) || d).filter((d) => NET || !d.far);
+    };
+  const whereIs = (d) =>
+    ({
+      s: 'Default songs, Recorded songs',
+      n: 'Default songs, MIDI songs',
+      m: 'Default songs, Tracker songs',
+      x: 'Songs folder',
+      l: 'Free library' + (d.c ? ', ' + d.c : ''),
+      a: 'The Mod Archive' + (ARCH.some((x) => x.key === d.key) ? ", Members' favourites" : ', a surprise'),
+      o: 'Your music',
+    })[d.key.split('-')[0][0]] || '';
   /* ---------- the song lab: look inside a song ----------
    The sound, the beats, everything the game heard, which of it became a step, and why the rest did not.
    It asks the same code that makes the steps in the game (LAB collects what that code decides), so it always shows the truth */
@@ -8006,6 +8583,7 @@
     panel(1);
     accent();
     $('win').classList.toggle('v', !!s.vol);
+    $('side').classList.toggle('wide', !!s.wide);
     if (s.vol) showVol();
     $('ttl').textContent = s.t;
     $('sub').textContent = s.sub || '';
@@ -8108,7 +8686,7 @@
       if (x?.card) h = x.card();
       else if (d) {
         const k = trk?.sid === d.key;
-        h = `<h2>${esc(d.t)}</h2><p>${esc(d.a)}</p><p class="dim">${[d.b ? Math.round(d.b) + ' beats a minute' : '', d.exact ? 'beat read from the file' : '', k ? '' : 'loads when you stop here'].filter(Boolean).join(', ')}</p>${k ? numbers(d) : ''}${bests(d.key)}${d.lic && !s.hard ? `<p class="dim">${esc(d.lic[0].toUpperCase() + d.lic.slice(1))}</p>` : ''}`;
+        h = `<h2>${esc(d.t)}</h2><p>${esc(d.a)}</p><p class="dim">${[d.b ? Math.round(d.b) + ' beats a minute' : '', d.exact ? 'beat read from the file' : '', k || ear?.key === d.key ? '' : 'starts when you stop here'].filter(Boolean).join(', ')}</p>${k ? numbers(d) : ''}${bests(d.key)}${top1().hard && whereIs(d) ? `<p class="dim">Find it under: ${esc(whereIs(d))}</p>` : ''}${d.lic && !s.hard ? `<p class="dim">${esc(d.lic[0].toUpperCase() + d.lic.slice(1))}</p>` : ''}`;
       } else if ((s.lv ?? x?.lv) !== undefined) {
         const i = s.lv ?? x.lv;
         h = `<h2>${esc(g.lv[i][0])}</h2><p>${Math.round(g.lv[i][4] * TEMPO[curDf()])} beats a minute, played by the page itself</p>${numbers(null, i)}${bests(i)}`;
@@ -8391,6 +8969,26 @@
     sub: SOLO ? '' : GAMES[cur].name,
     L: () => [
       { h: 'Random song', s: 'From anywhere', go: wild, info: 'Picks one of all the songs that are ready to play here.' },
+      ...(recentL().length
+        ? [
+            {
+              h: 'Recently heard',
+              s: 'Find a song again, also a random one',
+              go: () => go(songs('Recently heard', 'The last one first', recentL)),
+            },
+          ]
+        : []),
+      ...(DISK && Object.keys(near).length
+        ? [
+            {
+              h: 'Open the songs folder',
+              s: [...INC, ...TUNES, ...NOTES].some((d) => d.file)
+                ? 'It is open'
+                : 'Pick the folder “songs” once, then no internet is needed',
+              go: () => $('dir').click(),
+            },
+          ]
+        : []),
       ...(SOLO ? [] : [{ h: 'Built-in levels', s: 'Four tunes made for this game', go: () => go(levelsS()) }]),
       {
         h: 'Default songs',
@@ -8435,7 +9033,28 @@
               info: 'Independent artists share their music here. See what is trending, or search for an artist, song or mood.',
             },
           ]
-        : [{ h: 'Stream from the web', s: 'In the downloaded game', go: () => toast(MOREINFO, 9000), info: MOREINFO }]),
+        : [
+            {
+              h: 'The Mod Archive',
+              s: ARCH.length + ' tracker classics, to download there',
+              go: () =>
+                go({
+                  t: 'The Mod Archive',
+                  sub: 'Opens their page. Download it, then drop it here',
+                  L: () =>
+                    ARCH.map((d) => ({
+                      h: d.t,
+                      s: d.a,
+                      go: () => {
+                        if (!window.open(d.link, '_blank', 'noopener'))
+                          toast('Download it at ' + d.link.replace('https://', '') + ', then drop the file on this page', 9000);
+                      },
+                    })),
+                }),
+              info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
+            },
+            { h: 'Stream from the web', s: 'In the downloaded game', go: () => toast(MOREINFO, 9000), info: MOREINFO },
+          ]),
       ...(SOLO
         ? [
             {
@@ -8665,13 +9284,17 @@
     look: ['looks and sounds', 'Effects, camera, opening, volume, sounds', ['calm', 'cam', 'song', 'opn', 'vol', 'sfx', 'dogfx']],
   };
   const keysNew = () => Object.keys({ ...DEF, ...keys }).some((k) => keys[k] !== DEF[k]),
-    moved = (g) => RESETS[g][2].filter((k) => +(opt[k] || 0) !== +(OPT0[k] || 0)).length + (g === 'ctl' && keysNew() ? 1 : 0);
+    moved = (g) =>
+      RESETS[g][2].filter((k) => +(opt[k] || 0) !== +(OPT0[k] || 0)).length +
+      (g === 'ctl' && (keysNew() || Object.keys(songOff).length) ? 1 : 0);
   function reset(gs) {
     for (const g of gs) {
       for (const k of RESETS[g][2]) opt[k] = OPT0[k];
       if (g === 'ctl') {
         keys = { ...DEF };
         saveKeys();
+        for (const k in songOff) delete songOff[k];
+        save('soff', songOff);
       }
     }
     save1();
@@ -9040,7 +9663,10 @@
   async function fetchBytes(d) {
     if (d.file) return d.file.arrayBuffer();
     if (bytes[d.key]) return bytes[d.key].slice(0);
-    let b;
+    if (d.folder && DISK && !d.far) throw 6;
+    const t9 = now();
+    let b,
+      next = 2e5;
     if (d.js) b = await viaScript(d);
     else {
       abortF = new AbortController();
@@ -9060,7 +9686,17 @@
         p.push(value);
         got += value.length;
         if (got > 6e7) throw 5;
-        if (d.key === want)
+        if (got > next && !d.mod && !MIDI.test(d.url) && n !== got && now() - t9 > 0.15) {
+          next = got * 3.5;
+          new Blob(p)
+            .arrayBuffer()
+            .then((x) => ac.decodeAudioData(x))
+            .then(
+              (x) => x.duration > 1 && want === d.key && busyK === d.key && !ear?.full && hearAll(d.key, x, 1),
+              () => {},
+            );
+        } // the first part can be heard while the rest comes in
+        if (d.key === want && ear?.key !== d.key)
           toast(
             'Loading ' + d.t + (n && n >= got ? ' ' + Math.round((100 * got) / n) + '%' : ' ' + (got / 1e6).toFixed(1) + ' MB'),
             0,
@@ -9084,6 +9720,7 @@
     3: 'That tune is too short to play.',
     4: 'That song did not arrive. Check the internet connection, or pick another one.',
     5: 'That file is too big.',
+    6: 'A page that was opened with a double click may not read this file by itself. Pick “Open the songs folder” first.',
   };
   async function loadSong(d, again) {
     // fetch and decode here, everything heavy in the worker, then preview it
@@ -9098,7 +9735,7 @@
     abortF?.abort();
     abortF = null;
     const say = (s) => {
-      if (!gone()) toast(s, 0);
+      if (!gone() && (ear?.key !== d.key || playWhen === d.key)) toast(s, 0);
     };
     try {
       say('Fetching ' + d.t + '…');
@@ -9113,15 +9750,29 @@
       const prog = (p) => say(p === 'beat' ? 'Finding the beat…' : 'Playing the notes… ' + Math.round(p * 100) + '%');
       if (midi || mod) {
         say('Playing the notes…');
-        o = await eng.load({ key: d.key, kind: midi ? 'midi' : 'mod', raw, sr: ac.sampleRate, known: !!known }, [raw], prog);
+        o = await eng.load(
+          { key: d.key, kind: midi ? 'midi' : 'mod', raw, sr: ac.sampleRate, known: !!known },
+          [raw],
+          prog,
+          (l, r, at) => {
+            if (!gone()) hearPart(d.key, l, r, at, ac.sampleRate);
+          },
+        );
         if (!o || gone()) return;
         buf = ac.createBuffer(2, o.l.length, ac.sampleRate);
         buf.copyToChannel(o.l, 0);
         buf.copyToChannel(o.r, 1);
       } else {
         say('Unpacking…');
+        if (ear?.key !== d.key && raw.byteLength > 6e5 && mayHear(d.key)) {
+          const x = await ac.decodeAudioData(raw.slice(0, 25e4)).catch(() => null);
+          if (gone()) return;
+          if (x && x.duration > 1) hearAll(d.key, x, 1);
+        } // unpacking all of it takes a second, the first bit does not
         buf = await ac.decodeAudioData(raw);
         if (gone()) return;
+        hearAll(d.key, buf);
+        if (ear?.key === d.key) ear.full = 1;
         if (!known) {
           const ch = [buf.getChannelData(0).slice()];
           if (buf.numberOfChannels > 1) ch.push(buf.getChannelData(1).slice());
@@ -9134,6 +9785,7 @@
         }
       }
       const a = (found[d.key] = known || o.a);
+      if (midi || mod) hearAll(d.key, buf);
       busyK = null;
       if (d.rnd) {
         d.rnd = 0;
@@ -9143,7 +9795,8 @@
       d.len = buf.duration;
       d.b = a.bpm;
       d.exact = a.exact;
-      trk = { ...a, buf, sid: d.key, name: d.t, artist: d.a, lic: d.lic, link: d.link, own: !!d.file };
+      trk = { ...a, buf, sid: d.key, name: d.t, artist: d.a, lic: d.lic, link: d.link, own: !!d.file && !d.folder };
+      heard(d);
       toast(a.conf < 0.5 && !a.exact ? 'I am not sure about the beat here. If it feels off, use Tap the beat' : '', 5000);
       if (mode === 'levels' && curD()?.key === d.key) {
         if (playWhen === d.key) {
@@ -9177,8 +9830,16 @@
   function addSongs(fs) {
     const l = fs.filter(isMusic).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!l.length) return toast('No music in there. MP3, WAV, OGG, FLAC, MIDI and tracker files work.', 5000);
-    let one;
+    let one,
+      home1 = 0;
     for (const f of l) {
+      const k = [...INC, ...NOTES, ...TUNES, ...EXTRA].find((x) => x.folder === f.name);
+      if (k) {
+        k.file = f;
+        k.far = 0;
+        home1++;
+        continue;
+      }
       const d = { key: 'own-' + f.name, t: f.name.replace(/\.[^.]+$/, '').slice(0, 60), a: 'Your music', file: f },
         i = mine.findIndex((m) => m.key === d.key);
       i < 0 ? mine.push(d) : (mine[i] = d);
@@ -9186,6 +9847,10 @@
       delete bytes[d.key];
       if (trk?.sid === d.key) trk = null;
       one = d;
+    }
+    if (home1 && !one) {
+      toast(home1 + ' songs are ready now');
+      return mode === 'levels' ? draw() : 0;
     }
     if (lab) return labSong(one);
     wiz = calb = tap = null;
@@ -9251,10 +9916,11 @@
       lv = s.lv ?? curIt()?.lv,
       live = ac && ac.state === 'running',
       t = d && trk?.sid === d.key ? trk : null,
+      E = d && ear?.key === d.key ? ear : null,
       ok = live && (t || lv !== undefined);
     clearTimeout(later);
     document.body.classList.toggle('home', !!s.home);
-    if (SOLO && !d && lv === undefined && !s.over) {
+    if (SOLO && !d && lv === undefined && !(s.over || s.still)) {
       // no song chosen here: the title song goes on
       const on = titleMusic();
       if (!run?.title || (run.kind === 'prev') !== on) {
@@ -9294,8 +9960,8 @@
     }
     if (!ok && run?.demo) {
       hush(run);
-      if (ac) bus(1);
-      if (!s.over) {
+      if (ac && !E) bus(1);
+      if (!(s.over || s.still)) {
         run.mh = 0.22;
         run.dmg = 0;
       }
@@ -9310,8 +9976,12 @@
     if (ok) {
       coff = null;
       frozen = ac.currentTime;
-      const from = run.main + (t ? 32 : 0);
+      let from = run.main + (t ? 32 : 0);
       run.t0 = ac.currentTime + 0.12 - tOf(run, from);
+      if (t && E) {
+        run.t0 = E.t0 - run.main * run.spb + t.bt[0];
+        from = max(0, Math.ceil(bOf(run, ac.currentTime + 0.05 - run.t0) * 4) / 4);
+      }
       run.step = from * 4;
       run.notes = run.notes.filter((n) => n.b >= from);
       run.ci = run.cues.length;
@@ -9327,7 +9997,7 @@
         job++;
         abortF?.abort();
         busyK = null;
-        later = setTimeout(() => loadSong(d), d.far ? 800 : 300);
+        later = setTimeout(() => loadSong(d), d.far ? 300 : 120);
       } else if (!d) {
         job++;
         abortF?.abort();
@@ -9397,7 +10067,8 @@
     const gr = failed ? 'F' : raw >= 100 ? 'AAA' : raw >= 93 ? 'AA' : raw >= 85 ? 'A' : raw >= 75 ? 'B' : raw >= 60 ? 'C' : 'D';
     mode = 'over';
     bus(1);
-    let shift = 0,
+    let T = null,
+      fin = 0,
       tl = '',
       verdict = '',
       line = '',
@@ -9433,14 +10104,11 @@
                 ? 'Nicely done'
                 : 'Cleared';
       line = `${title}${sng && !sng.own ? ' by ' + sng.artist : ''}, ${lvN}${r.rate !== 1 ? ', at ' + Math.round(r.rate * 100) + '% speed' : ''}.${r.back && !failed ? ' Your life bar was empty, and you came back!' : ''}`;
-      const e = [...r.errs].sort((a, b) => a - b),
-        md = e.length ? Math.round(e[e.length >> 1] * 200) * 5 : 0;
-      if (e.length >= 6) {
-        tl =
-          abs(md) < 15
-            ? 'You are right on the beat.'
-            : `You press about ${abs(md)} ms ${md > 0 ? 'late' : 'early'}. If they felt on time, shift the timing.`;
-        if (abs(md) >= 15) shift = md;
+      T = timing(r);
+      timKeep(T, r);
+      if (T.n >= 6) {
+        const w = timSay(T);
+        tl = w[0] + (w[1] && (T.odd || T.drift || T.only) ? ' ' + w[1] : '');
       }
     }
     save('best2', best);
@@ -9499,34 +10167,13 @@
       t: failed ? 'Failed' : 'Results',
       over: 1,
       i: 0,
-      card: () => card,
+      card: () => (fin ? card.replace('0 000 000', dg(goal)) : card),
       L: () =>
         r.cs
-          ? carEnd(r, failed, shift, () => {
-              opt.off = clamp(opt.off + shift, -150, 250);
-              save1();
-              shift = 0;
-              draw();
-              toast('Timing shifted. Play again to feel it.');
-            })
+          ? carEnd(r, failed, T)
           : [
               { h: 'Again', s: dfN(r), go: out(() => play(lv, r.kind, sng)) },
-              ...(shift
-                ? [
-                    {
-                      h: `Shift the timing by ${abs(shift)} ms`,
-                      s: 'You land ' + (shift > 0 ? 'late' : 'early'),
-                      act: 1,
-                      go: () => {
-                        opt.off = clamp(opt.off + shift, -150, 250);
-                        save1();
-                        shift = 0;
-                        draw();
-                        toast('Timing shifted. Play again to feel it.');
-                      },
-                    },
-                  ]
-                : []),
+              ...timItems(T),
               { h: 'Next', s: s1 ? 'The next song in the list' : 'The next level', go: out(() => hop(1)) },
               {
                 h: 'Random song',
@@ -9551,6 +10198,7 @@
       const u = ease((now() - t0) / 0.9);
       el.textContent = dg(Math.round(goal * u));
       if (u < 1) requestAnimationFrame(up);
+      else fin = 1;
     })();
     if (ac && opt.sfx !== 3) {
       const t = ac.currentTime + 0.1;
@@ -9578,7 +10226,7 @@
           },
         ]
       : [];
-  function carEnd(r, failed, shift, fix) {
+  function carEnd(r, failed, T) {
     const i = r.car,
       nx = i + 1,
       back = (f) => () => {
@@ -9612,9 +10260,7 @@
                 : []),
             ]
           : [{ h: 'You finished the career!', s: 'All ' + CAREER.length + ' songs. What a dog!', go: back(draw) }, again]),
-      ...(shift
-        ? [{ h: `Shift the timing by ${abs(shift)} ms`, s: 'You land ' + (shift > 0 ? 'late' : 'early'), act: 1, go: fix }]
-        : []),
+      ...timItems(T),
       ...(failed ? [{ h: 'Show me the moves again', s: 'Tutorial', go: back(() => play(3, 'prac')) }] : []),
       { h: 'Career', s: 'All songs', go: back(draw) },
       { h: 'Main menu', go: home },
@@ -10290,6 +10936,14 @@
     get lab() {
       return lab;
     },
+    get ear() {
+      return ear;
+    },
+    RECENT,
+    ALLS,
+    timing,
+    timLog,
+    songOff,
     DRILLS,
     drillR,
     drillOf,
