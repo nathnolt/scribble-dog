@@ -7382,11 +7382,7 @@
       return true;
     }
     const a = keys[id];
-    if (!a) {
-      if (!/^(F\d|Shift|Control|Alt|Meta|Tab|Caps)/.test(id))
-        toast(keyN(id) + ' does nothing yet. You can give it a job in Settings, Controls, Buttons.');
-      return false;
-    }
+    if (!a) return false;
     act(a);
     return true;
   }
