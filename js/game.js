@@ -692,6 +692,7 @@
     song: 1,
     opn: 0,
     vol: 100,
+    feet: 1,
     fail: 0,
     calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
     off: 0,
@@ -2220,7 +2221,7 @@
   const statC = {};
   function stats(g, lv, df, song, car1) {
     if (g.free) return null;
-    const k = [g.id, song ? song.sid : lv, df, opt.gap, opt.dbl, +opt.jump, song?.bpm, car1].join('|');
+    const k = [g.id, song ? song.sid : lv, df, opt.gap, opt.dbl, +opt.jump, song?.bpm, car1, opt.feet].join('|');
     if (statC[k]) return statC[k];
     const r = newRun(g, lv, df, 'stat', song, car1),
       T = [],
@@ -2241,6 +2242,9 @@
         if (j < real.length && real[j][0] <= u + 0.03) ok++;
       }
     }
+    const foot = opt.jump
+      ? footing(r.notes.filter((q) => q.live && !q.no).map((q) => ({ t: tOf(r, q.b), dir: q.dir, pair: q.pair })))
+      : null;
     let peak = 0,
       pt = 0;
     for (let i = 0, s = 0; i < T.length; i++) {
@@ -2251,6 +2255,7 @@
       }
     }
     return (statC[k] = {
+      foot,
       steps: r.notes.filter((q) => q.live && !q.no).length,
       presses: T.length,
       secs,
@@ -3161,14 +3166,24 @@
       });
       keep.sort((a, b) => a.b - b.b);
       let last = 0;
-      keep.forEach((n) => {
-        if (n.pair) {
-          r.last = -1;
-          const Z = !cs ? PR : cs.fresh.length && r.R() < 0.6 ? cs.fresh : cs.two;
-          last = (last + 1 + Math.floor(r.R() * (Z.length - 1))) % Z.length;
-          this.add(r, n.b, 0, Z[last]);
-        } else this.add(r, n.b, cs ? carDir(r) : r.dir(0.6), 0);
-      });
+      if (opt.feet)
+        easyFeet(r, keep).forEach((d, i) =>
+          this.add(
+            r,
+            keep[i].b,
+            d.length > 1 ? 0 : d[0],
+            d.length > 1 ? PR.find((p) => p.includes(d[0]) && p.includes(d[1])) : 0,
+          ),
+        );
+      else
+        keep.forEach((n) => {
+          if (n.pair) {
+            r.last = -1;
+            const Z = !cs ? PR : cs.fresh.length && r.R() < 0.6 ? cs.fresh : cs.two;
+            last = (last + 1 + Math.floor(r.R() * (Z.length - 1))) % Z.length;
+            this.add(r, n.b, 0, Z[last]);
+          } else this.add(r, n.b, cs ? carDir(r) : r.dir(0.6), 0);
+        });
       const g = keep
           .slice(1)
           .map((n, i) => n.t - keep[i].t)
@@ -4064,11 +4079,11 @@
           f = 1;
         } // she leaves the balloon and flies over him
         else if (UP) {
-          u = clamp(1 - sec / 1.15);
-          z = x - 175 * ease(u) + (1 - u) * 64 * sin(u * 13);
-          y = mix(-70, GY - 292, u);
-          f = mix(0.28, 1.05, u * u);
-        } // from the very top of the page all the way down
+          u = clamp(1 - sec / 1.05);
+          z = x - 175 * ease(u) + (1 - u) * (u > 0 ? 46 * sin(u * 11) : 0);
+          y = mix(102 + 7 * sin(tn * 2.6 + n.b), GY - 292, u * u);
+          f = mix(0.78, 1.05, u);
+        } // she hangs around at the top of the page, in sight, and then comes down
         else {
           u = clamp(1 - sec / 0.6);
           z = x - 175 * ease(u);
@@ -4080,8 +4095,8 @@
             const v = u - i * 0.055;
             if (v > 0)
               el(
-                x - 175 * ease(v) + (1 - v) * 64 * sin(v * 13),
-                mix(-70, GY - 292, v) - 14,
+                x - 175 * ease(v) + (1 - v) * 46 * sin(v * 11),
+                mix(102, GY - 292, v * v) - 14,
                 3.4 - i * 0.35,
                 3.4 - i * 0.35,
                 '#27408b66',
@@ -4879,6 +4894,185 @@
     C.globalAlpha = 1;
   }
   const GAMES = [ribbon];
+  /* ---------- footing: two feet on four panels ----------
+   A press says which panel, not which foot. This part works out how a person would take a song: for every press it tries the left and the right foot,
+   counts what each choice costs, and keeps the cheapest way through the whole song. The same search can also choose the panels,
+   so that a song is comfortable from start to end.
+
+   Where a foot can be:        ▲              x: ◀ is left (-1), ▲ and ▼ are in the middle (0), ▶ is right (1)
+                            ◀     ▶
+                               ▼
+   What makes a step hard (more so when there is little time):
+     double step   the same foot twice in a row, on two different panels
+     repeat        the same foot twice in a row on the same panel
+     switch        the other foot has to take the panel that this foot stands on
+     crossed legs  the left foot is further to the right than the right foot, or the other way around
+     turned        the feet are above each other, so the body is sideways
+     distance      how far a foot travels, ▲ to ▼ is the furthest
+     jump          both feet at once, right after or right before another step */
+  const PX_ = [-1, 0, 0, 1],
+    PY_ = [0, 1, -1, 0],
+    DIST = [0, 1, 2, 3].map((a) => [0, 1, 2, 3].map((b) => Math.hypot(PX_[a] - PX_[b], PY_[a] - PY_[b])));
+  const rush = (dt, slow) => clamp((slow - dt) / (slow - 0.12)); // 0: plenty of time, 1: as fast as it gets
+  const FOOTN = ['double', 'repeat', 'switch', 'cross', 'turn', 'jump'];
+  /* the cost of standing with the left foot on l and the right foot on r */
+  function stance(l, r, q) {
+    const lx = PX_[l],
+      rx = PX_[r];
+    if (lx > rx) {
+      q[3] = 1;
+      return lx - rx > 1 ? 7 : 2.4;
+    }
+    if (lx === rx && l !== r) {
+      q[4] = 1;
+      return l === U ? 0.35 : 0.45;
+    }
+    return 0;
+  }
+  /* one foot (f: 0 left, 1 right) goes to panel p. last: the foot of the press before, 2 after a jump */
+  function oneStep(l, r, last, f, p, dt, q) {
+    const from = f ? r : l,
+      other = f ? l : r;
+    let c = 0;
+    if (last === f) {
+      if (from === p) {
+        q[1] = 1;
+        c += 0.25 + 2.2 * rush(dt, 0.42);
+      } else {
+        q[0] = 1;
+        c += 0.3 + 4.2 * rush(dt, 0.62);
+      }
+    }
+    if (last === 2) c += 0.9 * rush(dt, 0.45);
+    if (other === p) {
+      q[2] = 1;
+      c += 1.5 + 2.5 * rush(dt, 0.5);
+    }
+    c += DIST[from][p] * (0.06 + 0.5 * rush(dt, 0.34));
+    return c + stance(f ? l : p, f ? p : r, q) * (1 + 0.8 * rush(dt, 0.5));
+  }
+  /* both feet, on panels a (left foot) and b (right foot) */
+  function jumpStep(l, r, last, a, b, dt, q) {
+    q[5] = 1;
+    return (
+      0.35 +
+      2 * rush(dt, 0.55) +
+      (DIST[l][a] + DIST[r][b]) * (0.05 + 0.25 * rush(dt, 0.45)) +
+      stance(a, b, q) * 0.8 +
+      (a !== b && PX_[a] === PX_[b] ? 0.35 : 0)
+    );
+  }
+  /* ev: [{t, o:[{d:[panels], w:how little we like it}]}]. Gives the chosen panels, the foot for each one and what it costs.
+   lively: how much we dislike a foot that comes down on the very same panel again. That is easy, but dull when it goes on */
+  function walkFeet(ev, lively = 0) {
+    const S = 48,
+      INF = 1e9;
+    let cost = new Float64Array(S).fill(INF);
+    cost[L * 4 + R + 32] = 0;
+    const back = [];
+    ev.forEach((e, i) => {
+      const dt = i ? e.t - ev[i - 1].t : 2,
+        nx = new Float64Array(S).fill(INF),
+        bk = new Array(S);
+      for (let s = 0; s < S; s++) {
+        const c0 = cost[s];
+        if (c0 >= INF) continue;
+        const last = s >> 4,
+          l = (s >> 2) & 3,
+          r = s & 3;
+        for (const o of e.o) {
+          const go = (nl, nr, f, c, q) => {
+            const n = nl * 4 + nr + f * 16,
+              t = c0 + c + o.w + (lively && f < 2 && last !== f && nl === l && nr === r ? lively : 0);
+            if (t < nx[n]) {
+              nx[n] = t;
+              bk[n] = { s, o, f, c, q };
+            }
+          };
+          if (o.d.length === 1)
+            for (const f of [0, 1]) {
+              const q = [0, 0, 0, 0, 0, 0],
+                p = o.d[0],
+                c = oneStep(l, r, last, f, p, dt, q);
+              go(f ? l : p, f ? p : r, f, c, q);
+            }
+          else
+            for (const [a, b] of [
+              [o.d[0], o.d[1]],
+              [o.d[1], o.d[0]],
+            ]) {
+              const q = [0, 0, 0, 0, 0, 0];
+              go(a, b, 2, jumpStep(l, r, last, a, b, dt, q), q);
+            }
+        }
+      }
+      cost = nx;
+      back.push(bk);
+    });
+    let s = 0;
+    for (let i = 1; i < S; i++) if (cost[i] < cost[s]) s = i;
+    const out = new Array(ev.length);
+    for (let i = ev.length - 1; i >= 0; i--) {
+      const b = back[i][s];
+      out[i] = { d: b.o.d, f: b.f, c: b.c, q: b.q };
+      s = b.s;
+    }
+    return out;
+  }
+  /* how hard is a finished chart on the feet? 0 is a stroll, 10 is a knot in your legs */
+  function footing(notes) {
+    if (!notes.length) return null;
+    const w = walkFeet(notes.map((n) => ({ t: n.t, o: [{ d: n.pair || [n.dir], w: 0 }] }))),
+      sum = [0, 0, 0, 0, 0, 0];
+    w.forEach((x) => x.q.forEach((v, i) => (sum[i] += v)));
+    const worst = w
+        .map((x) => x.c)
+        .sort((a, b) => b - a)
+        .slice(0, Math.ceil(w.length * 0.1)),
+      avg = w.reduce((a, x) => a + x.c, 0) / w.length,
+      top = worst.reduce((a, b) => a + b, 0) / worst.length,
+      lvl = clamp((avg * 1.7 + top * 0.55) / 0.42, 0, 10);
+    return {
+      lvl,
+      avg,
+      top,
+      n: Object.fromEntries(FOOTN.map((k, i) => [k, sum[i]])),
+      feet: w.map((x) => x.f),
+      name:
+        lvl < 2
+          ? 'Very comfortable'
+          : lvl < 3.6
+            ? 'Comfortable'
+            : lvl < 5.4
+              ? 'Needs some care'
+              : lvl < 7.4
+                ? 'Tricky'
+                : 'A knot in your legs',
+    };
+  }
+  /* choose the panels for a list of moments {t, pair}. Chance decides between ways that are about equally comfortable */
+  function easyFeet(r, keep) {
+    const c = r.cs,
+      one = c ? c.one : [L, D, U, R],
+      two = c ? c.two : PR,
+      few = one.length < 3;
+    const w = walkFeet(
+      keep.map((n) => ({
+        t: n.t,
+        o: n.pair
+          ? two.map((d) => ({
+              d,
+              w:
+                r.R() * 1.1 +
+                (c && c.fresh.length && !c.fresh.includes(d) ? 0.6 : 0) -
+                (d.includes(U) && d.includes(D) ? 0.45 : 0),
+            }))
+          : one.map((d) => ({ d: [d], w: r.R() * (few ? 1.6 : 1) + (d === U || d === D ? 0 : 0.06) })),
+      })),
+      few ? 0 : 0.3,
+    );
+    return w.map((x) => x.d);
+  }
   /* ---------- the career: all built-in tunes in an order that teaches the game ----------
    First single moves, one or two new ones at a time. After five songs the doubles come in, one kind after another. Then it only gets busier.
    Every row: tune, level (timing window, tempo and how hard a miss hurts), new moves, presses a second on average, most in one second, beats between doubles */
@@ -6187,7 +6381,7 @@
     return statBox(s, max(4, ...DN.map((_, i) => stOf(i, lv, d).peak)), d);
   }
   function statBox(s, top, d) {
-    return `<dl><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Length</dt><dd>${mmss(d?.len || s.secs)}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the presses land on a note in the file</p>` : ''}`;
+    return `<dl><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Length</dt><dd>${mmss(d?.len || s.secs)}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}${s.foot ? `<p class="dim">Footing: ${esc(s.foot.name.toLowerCase())}, ${s.foot.lvl.toFixed(1)} of 10${s.foot.n.cross ? `, legs crossed ${s.foot.n.cross} ${s.foot.n.cross > 1 ? 'times' : 'time'}` : ''}</p>` : ''}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the presses land on a note in the file</p>` : ''}`;
   }
   const diffs = (f, k, d) =>
     DN.map((n, i) => {
@@ -6674,6 +6868,12 @@
               : []),
           ]
         : []),
+      val(
+        'Easy footing',
+        opt.feet ? 'Arrows follow each other comfortably' : 'Any arrow after any other',
+        on(opt.feet),
+        cyc('feet', 2),
+      ),
       val(
         'Timing window',
         opt.relax ? 'Extra forgiving' : 'As the difficulty says',
@@ -7899,6 +8099,7 @@
     requestAnimationFrame(frame);
   }
   window.__faa = {
+    footing,
     nav,
     CAREER,
     car,
