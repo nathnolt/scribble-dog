@@ -2672,9 +2672,8 @@
       s.stop(e);
     },
     yap(t, v = 1) {
-      this.bark(t, v);
-      this.bark(t + 0.17, v * 0.85, 1.42);
-    },
+      this.bark(t, v * 1.1, 1.15);
+    }, // one woof, not two
     pop(t, v = 1) {
       hiss(t, 0.014, 0.95 * v, 1800);
       tone(1250, t, 0.05, 0.5 * v, 'triangle', 150);
