@@ -2998,7 +2998,7 @@
   }
   const bop = (b) => abs(sin(PI * b));
   /* ---------- 7. Scribble dog: a walk through a school notebook ---------- */
-  /* two arrows at once are always one thing to do: a balloon up high or down low, a bee from the top or in the sand, a balloon with a bee, or treasure in a pit */
+  /* two arrows at once are always one thing to do: a balloon up high or down low, a hornet from the top, a bee in the sand, a balloon with a bee, or treasure in a pit */
   const PR = [
     [U, R],
     [D, L],
@@ -3084,7 +3084,7 @@
       [
         ['Balloon up high: jump and pop, ▲ ▶ together', '00'],
         ['A bee in the sand: dig and bark, ▼ ◀ together', '11'],
-        ['A bee from the very top: jump and bark, ▲ ◀ together', '22'],
+        ['A hornet from the very top: jump and bark, ▲ ◀ together', '22'],
         ['Balloon on the ground: duck and pop, ▼ ▶ together', '33'],
         ['A balloon and a bee: pop and bark at once, ◀ ▶ together', '44'],
         ['Treasure in the pit: jump in and grab it, ▲ ▼ together', '55'],
@@ -3962,6 +3962,133 @@
         f,
         f,
       );
+    /* the hornet, who comes from the very top: long, orange and purple, and in a bad mood. Also looks to the left */
+    const hornet = (away) =>
+      at(4, 0, () => {
+        for (let i = 1; i < 4; i++) el((away ? -1 : 1) * (62 + i * 15), -i * 5 + sin(b * 7 + i) * 4, 3, 3, '#27408b66');
+        const wg = sin(tn * 58) * 0.32;
+        at(
+          4,
+          -11,
+          () =>
+            k(
+              [
+                [0, 0],
+                [10, -34],
+                [30, -43],
+                [37, -33],
+                [20, -10],
+                [0, 0],
+              ],
+              3,
+              PEN,
+              '#e6dcff',
+            ),
+          -0.15 + wg,
+        );
+        at(
+          -2,
+          -11,
+          () =>
+            k(
+              [
+                [0, 0],
+                [2, -31],
+                [18, -42],
+                [26, -33],
+                [13, -9],
+                [0, 0],
+              ],
+              3,
+              PEN,
+              '#f3eeff',
+            ),
+          0.1 - wg,
+        );
+        k(
+          [
+            [7, -9],
+            [24, -15],
+            [42, -11],
+            [58, 1],
+            [43, 11],
+            [24, 13],
+            [7, 8],
+            [7, -9],
+          ],
+          5,
+          PEN,
+          '#ff7a3c',
+        );
+        k(
+          [
+            [21, -14],
+            [19, 12],
+          ],
+          6,
+        );
+        k(
+          [
+            [35, -13],
+            [33, 12],
+          ],
+          6,
+        );
+        k(
+          [
+            [58, 1],
+            [74, 5],
+          ],
+          4,
+        );
+        ring(0, -1, 12, '#8a63d2', 4, 1, 9);
+        ring(-20, -1, 14, '#ffb52e', 5, 1, 10);
+        el(-24, -2, 3.6, 4.4, PEN);
+        k(
+          [
+            [-33, -12],
+            [-19, -7],
+          ],
+          4,
+        );
+        k(
+          [
+            [-31, 7],
+            [-22, 8],
+          ],
+          3,
+        );
+        k(
+          [
+            [-26, -14],
+            [-37, -25],
+          ],
+          3,
+        );
+        k(
+          [
+            [-18, -15],
+            [-22, -28],
+          ],
+          3,
+        );
+        k(
+          [
+            [-6, 10],
+            [-10, 20],
+            [-4, 25],
+          ],
+          3,
+        );
+        k(
+          [
+            [4, 11],
+            [3, 21],
+            [10, 25],
+          ],
+          3,
+        );
+      });
     // things on the way
     for (const n of r.notes) {
       const q = n.pair || [n.dir],
@@ -4152,9 +4279,10 @@
         else if (UP) {
           u = clamp(1 - sec / 1.05);
           z = x - 175 * ease(u) + (1 - u) * (u > 0 ? 46 * sin(u * 11) : 0);
-          y = mix(102 + 7 * sin(tn * 2.6 + n.b), GY - 292, u * u);
-          f = mix(0.78, 1.05, u);
-        } // she hangs around at the top of the page, in sight, and then comes down
+          n.sky = skyY(z, 56);
+          y = mix(n.sky + 4 * sin(tn * 2.6 + n.b), GY - 292, u * u);
+          f = mix(0.8, 1, u);
+        } // the hornet hangs around right under the top edge, in full sight, and then comes down
         else {
           u = clamp(1 - sec / 0.6);
           z = x - 175 * ease(u);
@@ -4167,13 +4295,13 @@
             if (v > 0)
               el(
                 x - 175 * ease(v) + (1 - v) * 46 * sin(v * 11),
-                mix(102, GY - 292, v * v) - 14,
+                mix(n.sky, GY - 292, v * v) - 14,
                 3.4 - i * 0.35,
                 3.4 - i * 0.35,
                 '#27408b66',
               );
           }
-        if (f) at(z, y, () => bee(1, done), RT && !done ? -0.5 * sin(PI * u) : 0, done ? -f : f, f);
+        if (f) at(z, y, () => (UP ? hornet(done) : bee(1, done)), RT && !done ? -0.5 * sin(PI * u) : 0, done ? -f : f, f);
       }
       if (LF && DN && done && ago < 1.5) {
         const a = PX - 134,
@@ -5217,7 +5345,7 @@
       UD: 'treasure in a pit ▲ ▼',
       LR: 'a balloon and a bee ◀ ▶',
       DL: 'a bee in the sand ▼ ◀',
-      UL: 'a bee from the top ▲ ◀',
+      UL: 'a hornet from the top ▲ ◀',
     };
   CAREER.forEach((c, i) => {
     const all = CAREER.slice(0, i + 1).flatMap((x) => x.nw);
@@ -5263,6 +5391,35 @@
     [13, 4, 0, 0.98],
     [6, -4, -1.8, 1.05],
   ];
+  /* the height, in the drawing, that shows up `m` below the top edge of the picture at place x, also when the page is tilted */
+  const view = { top: 0, P: 2000, on: 0, c: [0, 0, 0, 1] };
+  function onScreen(dx, dy) {
+    const q = PI / 180,
+      [ry, rx, rz, z] = view.c,
+      a = dx * z,
+      b = dy * z,
+      x = a * cos(rz * q) - b * sin(rz * q),
+      y = a * sin(rz * q) + b * cos(rz * q),
+      z1 = -x * sin(ry * q);
+    return ((y * cos(rx * q) - z1 * sin(rx * q)) * view.P) / (view.P - y * sin(rx * q) - z1 * cos(rx * q));
+  } // the same sums as the browser does for the tilted page
+  function skyY(x, m) {
+    const want = view.top + m - 440;
+    if (!view.on) return want + 440;
+    const dx = x - DOGX - 60;
+    let a = want,
+      b = want - 60,
+      fa = onScreen(dx, a),
+      fb = onScreen(dx, b);
+    for (let i = 0; i < 4 && abs(fb - fa) > 0.01; i++) {
+      const c = b + ((want - fb) * (b - a)) / (fb - fa);
+      a = b;
+      fa = fb;
+      b = c;
+      fb = onScreen(dx, b);
+    }
+    return clamp(b + 440, -330, 170);
+  }
   const camOn = (r) => opt.cam && !opt.calm && r && !r.les && !helping(r);
   function camera3(r, b) {
     const dt = min(0.05, now() - cam.t);
@@ -8128,6 +8285,9 @@
       const r = run,
         q = beat(r),
         v = [X0, X1, Y0, Y1];
+      view.top = max(v[2], -70);
+      view.on = on;
+      view.P = max(w * 1.35, h * 1.7) / s;
       if (on) {
         // two larger sheets, one behind the other, so that no edge shows when they tilt
         const [ml, mr, mv] = opt.cam > 1 ? [0.2, 0.62, 0.44] : [0.1, 0.24, 0.2],
@@ -8155,6 +8315,7 @@
         }
         sheet.cf.clearRect(X0, Y0, X1 - X0, Y1 - Y0);
         const [ry, rx, rz, z] = camera3(r, q);
+        view.c = [ry, rx, rz, z];
         sheet.box.style.perspective = P + 'px';
         sheet.box.style.perspectiveOrigin = `${ox}px ${oy}px`;
         sheet.w.style.transformOrigin = `${ox}px ${oy}px`;
