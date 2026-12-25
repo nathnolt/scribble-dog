@@ -682,7 +682,7 @@
   };
   const opt = {
     jump: true,
-    relax: false,
+    tight: 0,
     help: false,
     noex: false,
     spd: 0,
@@ -1764,18 +1764,13 @@
 
   /* ---------- a run of one level ----------
    kind: 'demo' (silent, plays itself), 'prev' (plays itself to the song), 'play', 'prac' (lessons only) */
-  const win = (r) => {
-      const w = r.cs
-          ? [r.cs.win * 0.45, r.cs.win]
-          : [
-              [0.075, 0.17],
-              [0.06, 0.135],
-              [0.05, 0.11],
-              [0.042, 0.09],
-            ][r.df],
-        k = opt.relax ? 1.3 : 1;
-      return [w[0] * k, w[1] * k];
-    },
+  /* how far off a press may be, in seconds: for Perfect, and to count at all. The same for every song and every difficulty, only the setting changes it */
+  const WIN = [
+      [0.06, 0.135],
+      [0.05, 0.11],
+      [0.04, 0.085],
+    ],
+    win = () => WIN[opt.tight] || WIN[0],
     jw = (n) => (n.pair ? 0.26 : 0.17),
     NEVER = 1e9;
   function newRun(g, lv, df, kind, song, car1) {
@@ -2119,12 +2114,19 @@
       t = now();
     let c = null;
     if (t - (r.last2 || 0) < (r.two ? 0.16 : 0.05)) return; // the other foot of a double, or a panel that bounces
-    for (const n of r.notes) if (!n.hit && abs(n.b - b) <= W && (!c || abs(n.b - b) < abs(c.b - b))) c = n;
+    for (const n of r.notes)
+      if (
+        !n.hit &&
+        abs(n.b - b) <= W &&
+        (n.no || (n.pair ? n.pair.includes(dir) : n.dir > 3 || n.dir === dir)) &&
+        (!c || abs(n.b - b) < abs(c.b - b))
+      )
+        c = n;
     if (c && c.no) {
       slip(r, c, b);
       return;
     }
-    if (!c || (c.pair ? !c.pair.includes(dir) : c.dir < 4 && c.dir !== dir)) {
+    if (!c) {
       r.g.stray(r, dir, b, 0.3);
       return;
     } // a loose press never costs anything and never blocks the next one
@@ -5416,7 +5418,7 @@
   /* ---------- the career: all built-in tunes in an order that teaches the game ----------
    First single moves, one or two new ones at a time. After five songs the doubles come in, one kind after another. Then it only gets busier.
    Every row: tune, new moves, presses a second on average, most in one second, beats between doubles.
-   Everything else changes by the same small step from song to song: tempo, timing window, what a miss costs, and the room between notes.
+   Everything else changes by the same small step from song to song: tempo, what a miss costs, and the room between notes.
    Quick notes (less than .3 seconds apart) start at song 15: fast says how many of all notes may be quick, row how many may follow each other */
   const PARTS = [
     [0, 'Part 1: First walk'],
@@ -5458,7 +5460,6 @@
     every: every || 0,
     df: i < 5 ? 0 : i < 14 ? 1 : i < 21 ? 2 : 3,
     tempo: 0.9 + 0.0125 * i,
-    win: 0.17 - 0.003 * i,
     hurt: 0.045 + 0.0015 * i,
     gap: i < 14 ? Math.max(0.5 / avg, 0.3) : i < 21 ? 0.185 : 0.155,
     fast: i < 14 ? 0 : 0.05 + 0.04 * (i - 14),
@@ -6767,7 +6768,7 @@
         h: n,
         s: q
           ? `${q.presses} presses, up to ${q.peak} a second`
-          : ['Fewer presses, wide timing', 'More presses', 'Busy, strict timing', 'Every note it can find'][i],
+          : ['Fewer presses', 'More presses', 'Busy', 'Every note it can find'][i],
         v: score(GAMES[cur], k, i) || '▶',
         go: f,
       };
@@ -7273,10 +7274,10 @@
       ),
       speedL(),
       val(
-        'Timing window',
-        opt.relax ? 'Extra forgiving' : 'As the difficulty says',
-        opt.relax ? 'Relaxed' : 'Normal',
-        flip('relax'),
+        'Timing',
+        `Up to ${WIN[opt.tight || 0][1] * 1000} ms off counts, ${WIN[opt.tight || 0][0] * 1000} for Perfect`,
+        ['Normal', 'Strict', 'Very strict'][opt.tight || 0],
+        cyc('tight', 3),
       ),
       val('Explain new moves', opt.noex ? 'Straight into the song' : 'Taught before the song', on(!opt.noex), flip('noex')),
       val('Show the arrows', opt.help ? 'Always, below the game' : 'Only while learning', on(opt.help), flip('help')),
@@ -8545,6 +8546,8 @@
   }
   window.__faa = {
     footing,
+    win,
+    step,
     stretch,
     atSpeed,
     get ac() {
