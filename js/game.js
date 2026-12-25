@@ -696,6 +696,7 @@
       dogfx: 1,
       rate: 100,
       fail: 1,
+      zoom: 0,
       calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
       off: 0,
       diff: 0,
@@ -5552,6 +5553,18 @@
     [13, 4, 0, 0.98],
     [6, -4, -1.8, 1.05],
   ];
+  /* how far away the walk is. A fast dog gets a wider view, so that there is always time to see what comes: about 1.6 seconds of road.
+   Everything shrinks towards the feet of the dog, so the place where you press stays where it was */
+  const FARN = ['Auto', 'Close', 'A bit away', 'Far', 'Very far'],
+    FAR = [0, 1, 0.8, 0.65, 0.5],
+    far = { z: 1 };
+  function farAway(r) {
+    const fixed = FAR[opt.zoom || 0],
+      to = r.title || r.les ? 1 : fixed || clamp((X1 - DOGX - 70) / (1.6 * (r.s.px || 470)), 0.55, 1);
+    far.z += (to - far.z) * 0.06;
+    if (abs(to - far.z) < 0.002) far.z = to;
+    return far.z;
+  }
   /* the height, in the drawing, that shows up `m` below the top edge of the picture at place x, also when the page is tilted */
   const view = { top: 0, P: 2000, on: 0, c: [0, 0, 0, 1] };
   function onScreen(dx, dy) {
@@ -5579,7 +5592,7 @@
       b = c;
       fb = onScreen(dx, b);
     }
-    return clamp(b + 440, -330, 170);
+    return clamp(b + 440, 440 - 770 / far.z, 170);
   }
   const camOn = (r) => opt.cam && !opt.calm && r && !r.les && !helping(r);
   function camera3(r, b) {
@@ -7110,8 +7123,8 @@
     ctl: ['the controls', 'You may have to set up your mat again', ['off']],
     rule: [
       'the rules',
-      'Failing, speeds, spacing, doubles, timing, help',
-      ['fail', 'spd', 'gap', 'dbl', 'jump', 'feet', 'rate', 'tight', 'noex', 'help'],
+      'Failing, speeds, zoom, spacing, doubles, timing, help',
+      ['fail', 'spd', 'zoom', 'gap', 'dbl', 'jump', 'feet', 'rate', 'tight', 'noex', 'help'],
     ],
     look: ['looks and sounds', 'Effects, camera, opening, volume, sounds', ['calm', 'cam', 'song', 'opn', 'vol', 'sfx', 'dogfx']],
   };
@@ -7338,6 +7351,12 @@
       ...(SOLO
         ? [
             val('Dog speed', opt.spd ? 'How fast the dog walks' : 'Follows the song', SPN[opt.spd], cyc('spd', 5)),
+            val(
+              'Zoom',
+              opt.zoom ? 'How much of the road you see' : 'Further away in fast songs, so you see more',
+              FARN[opt.zoom || 0],
+              cyc('zoom', 5),
+            ),
             val(
               'Space between notes',
               opt.gap ? 'At least ' + GAP[opt.gap] + ' seconds' : 'Set by the difficulty',
@@ -8580,57 +8599,71 @@
       const r = run,
         q = beat(r),
         v = [X0, X1, Y0, Y1];
-      view.top = max(v[2], -70);
-      view.on = on;
-      view.P = max(w * 1.35, h * 1.7) / s;
-      if (on) {
-        // two larger sheets, one behind the other, so that no edge shows when they tilt
-        const [ml, mr, mv] = opt.cam > 1 ? [0.2, 0.62, 0.44] : [0.1, 0.24, 0.2],
-          W = w * (1 + ml + mr),
-          HH = h * (1 + 2 * mv),
-          d2 = min(dp, Math.sqrt(2.6e6 / (W * HH))) * sheet.q,
-          ox = (DOGX + 60 - X0) * s,
-          oy = (440 - Y0) * s,
-          P = max(w * 1.35, h * 1.7),
-          D = 70;
-        X0 -= (ml * w) / s;
-        X1 += (mr * w) / s;
-        Y0 -= (mv * h) / s;
-        Y1 += (mv * h) / s;
-        for (const c of [sheet.b, sheet.f]) {
-          fit(c, W * d2, HH * d2);
-          const x = c.getContext('2d');
-          x.setTransform(s * d2, 0, 0, s * d2, -X0 * s * d2, -Y0 * s * d2);
-          const st = c.style;
-          st.left = -ml * w + 'px';
-          st.top = -mv * h + 'px';
-          st.width = W + 'px';
-          st.height = HH + 'px';
-          st.transformOrigin = `${ox + ml * w}px ${oy + mv * h}px`;
+      const Z = farAway(r),
+        wx = (x, a) => a + (x - a) / Z,
+        s1 = s;
+      {
+        const s = s1 * Z; // from here on s is the scale of the walk, and the edges are those of the walk
+        [X0, X1, Y0, Y1] = [wx(X0, DOGX), wx(X1, DOGX), wx(Y0, 470), wx(Y1, 470)];
+        view.top = max(Y0, -70 - 110 * (1 / Z - 1));
+        view.on = on;
+        view.P = max(w * 1.35, h * 1.7) / s;
+        if (!on) {
+          C0.save();
+          C0.translate(DOGX, 470);
+          C0.scale(Z, Z);
+          C0.translate(-DOGX, -470);
         }
-        sheet.cf.clearRect(X0, Y0, X1 - X0, Y1 - Y0);
-        const [ry, rx, rz, z] = camera3(r, q);
-        view.c = [ry, rx, rz, z];
-        sheet.box.style.perspective = P + 'px';
-        sheet.box.style.perspectiveOrigin = `${ox}px ${oy}px`;
-        sheet.w.style.transformOrigin = `${ox}px ${oy}px`;
-        sheet.w.style.transform = `rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${z.toFixed(4)})`;
-        sheet.b.style.transform = `translateZ(${-D}px) scale(${1 + D / P})`;
-        C0.clearRect(v[0], v[2], v[1] - v[0], v[3] - v[2]);
-        C = sheet.cb;
+        if (on) {
+          // two larger sheets, one behind the other, so that no edge shows when they tilt
+          const [ml, mr, mv] = opt.cam > 1 ? [0.2, 0.72, 0.44] : [0.1, 0.24, 0.2],
+            W = w * (1 + ml + mr),
+            HH = h * (1 + 2 * mv),
+            d2 = min(dp, Math.sqrt(2.6e6 / (W * HH))) * sheet.q,
+            ox = (DOGX + 60 - X0) * s,
+            oy = (440 - Y0) * s,
+            P = max(w * 1.35, h * 1.7),
+            D = 70;
+          X0 -= (ml * w) / s;
+          X1 += (mr * w) / s;
+          Y0 -= (mv * h) / s;
+          Y1 += (mv * h) / s;
+          for (const c of [sheet.b, sheet.f]) {
+            fit(c, W * d2, HH * d2);
+            const x = c.getContext('2d');
+            x.setTransform(s * d2, 0, 0, s * d2, -X0 * s * d2, -Y0 * s * d2);
+            const st = c.style;
+            st.left = -ml * w + 'px';
+            st.top = -mv * h + 'px';
+            st.width = W + 'px';
+            st.height = HH + 'px';
+            st.transformOrigin = `${ox + ml * w}px ${oy + mv * h}px`;
+          }
+          sheet.cf.clearRect(X0, Y0, X1 - X0, Y1 - Y0);
+          const [ry, rx, rz, z] = camera3(r, q);
+          view.c = [ry, rx, rz, z];
+          sheet.box.style.perspective = P + 'px';
+          sheet.box.style.perspectiveOrigin = `${ox}px ${oy}px`;
+          sheet.w.style.transformOrigin = `${ox}px ${oy}px`;
+          sheet.w.style.transform = `rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${z.toFixed(4)})`;
+          sheet.b.style.transform = `translateZ(${-D}px) scale(${1 + D / P})`;
+          C0.clearRect(v[0], v[2], v[1] - v[0], v[3] - v[2]);
+          C = sheet.cb;
+        }
+        if (r.demo) {
+          r.heat = r.mh ?? 0.22;
+          r.s.h = 8;
+        } // the menus keep one and the same mood
+        if (r.title) titleTick(r, q);
+        if (run !== r) {
+          C = C0;
+          requestAnimationFrame(frame);
+          return;
+        }
+        r.g.draw(r, q);
+        if (r.title) titleWords(r, q);
+        if (!on) C0.restore();
       }
-      if (r.demo) {
-        r.heat = r.mh ?? 0.22;
-        r.s.h = 8;
-      } // the menus keep one and the same mood
-      if (r.title) titleTick(r, q);
-      if (run !== r) {
-        C = C0;
-        requestAnimationFrame(frame);
-        return;
-      }
-      r.g.draw(r, q);
-      if (r.title) titleWords(r, q);
       if ((r.s.trip || 0) > 0.45) {
         const a = on ? sheet.b : cv;
         fit(fbc, min(960, a.width), (min(960, a.width) * a.height) / a.width);
@@ -8655,6 +8688,7 @@
     get ac() {
       return ac;
     },
+    far,
     nav,
     CAREER,
     car,
