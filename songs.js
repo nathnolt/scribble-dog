@@ -5,7 +5,7 @@
    MP3, OGG, FLAC, WAV, MIDI and tracker files work.
 
    Opened with a double click, a browser does not let a page read files by itself. Then these songs stream from the web,
-   or pick Quick play, Open the songs folder, once. On a web server they are simply read from here:
+   or pick Quick play, Add your own songs, Play the default songs offline, once. On a web server they are simply read from here:
    python3 -m http.server   in this folder, and open http://localhost:8000/scribble-dog.html */
 window.SONGFILES=[
   {"id":"breath","t":"Breath","a":"HoliznaCC0","file":"songs/breath.mp3"},

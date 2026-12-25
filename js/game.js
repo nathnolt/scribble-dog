@@ -700,13 +700,17 @@
       calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
       off: 0,
       diff: 0,
-      ver: 2,
+      ver: 3,
     },
     opt = {
       ...OPT0,
       ...((o) => {
-        if (o.ver !== 2 && !o.fail) delete o.fail;
-        return { ...o, ver: 2 };
+        if (!(o.ver >= 2) && !o.fail) delete o.fail;
+        if (o.ver !== 3) {
+          o.spd = [0, 90, 120, 150, 190][o.spd] || 0;
+          o.zoom = [0, 100, 80, 65, 50][o.zoom] || 0;
+        }
+        return { ...o, ver: 3 };
       })(load('opt', {})),
     }; // ver 2: playing to the end became the standard, also for who still had the old one
   // // the standard settings, and those of the player
@@ -2242,11 +2246,14 @@
       const s = ac.createBufferSource(),
         g = ac.createGain();
       g.gain.value = 0.85;
-      s.buffer = r.song.buf;
+      const slow = !r.song.buf && r.song.src0,
+        k = slow ? r.song.rate : 1;
+      s.buffer = r.song.buf || r.song.src0.buf;
+      s.playbackRate.value = k;
       s.connect(g);
       g.connect(B.all);
       const at = r.t0 + r.main * r.spb - r.song.bt[0];
-      s.start(max(at, ac.currentTime), max(0, ac.currentTime - at));
+      s.start(max(at, ac.currentTime), max(0, ac.currentTime - at) * k);
       B.src = s;
     }
     while (r.ci < r.cues.length && r.t0 + tOf(r, r.cues[r.ci][0]) < edge) {
@@ -3091,8 +3098,7 @@
     [U, D],
   ];
   /* room to read: walking speed in pixels a second, and the least time between two obstacles. 0 is automatic */
-  const SPD = [0, 430, 560, 720, 900],
-    SPN = ['Auto', 'Slow', 'Medium', 'Fast', 'Very fast'],
+  const runPx = () => 4.7 * (opt.spd || 0),
     GAP = [0, 0.25, 0.4, 0.6, 0.9],
     GPN = ['Auto', 'Tight', 'Normal', 'Roomy', 'Wide'],
     DOGX = 290;
@@ -3415,7 +3421,8 @@
           .map((n, i) => (n.t - keep[i].t) / r.rate)
           .sort((a, b) => a - b),
         tight = g[Math.floor(g.length * 0.06)] || 1;
-      r.s.px = SPD[opt.spd] || clamp((cs ? 200 : 175) / tight, 470, df > 2 ? 1080 : 820);
+      r.s.apx = clamp((cs ? 200 : 175) / tight, 470, df > 2 ? 1080 : 820);
+      r.s.px = runPx() || r.s.apx;
     },
     /* any move may be made at any time. A move that was right is always shown to the end */
     stray(r, d, b, secs) {
@@ -3426,7 +3433,7 @@
     init(r) {
       r.s.h = 3;
       r.s.fx = [];
-      r.s.px = SPD[opt.spd] || 470;
+      r.s.px = runPx() || 470;
     },
     hit(r, n, b) {
       const s = r.s,
@@ -5282,7 +5289,7 @@
   }
   /* stretches a recording: it is cut into short overlapping pieces that are laid closer together or further apart,
    and every piece is moved a few milliseconds to where its wave fits the one before (WSOLA) */
-  async function stretch(buf, k) {
+  async function stretch(buf, k, off) {
     const n = buf.length,
       sr = buf.sampleRate,
       W = 2048,
@@ -5333,7 +5340,10 @@
           z = o[q];
         for (let j = 0; j < W; j++) z[p + j] += a[c + j] * (f || j >= hop ? w[j] : 1);
       }
-      if (f % 500 === 499) await new Promise((r) => setTimeout(r));
+      if (f % 150 === 149) {
+        await new Promise((r) => setTimeout(r));
+        if (off?.()) return null;
+      }
     }
     const b = ac.createBuffer(ch.length, out, sr);
     o.forEach((z, i) => b.copyToChannel(z, i));
@@ -5896,7 +5906,7 @@
             draw();
           },
         },
-        speedL(),
+        ...slidersL({ d, lv: d ? undefined : lv }),
         { h: 'Another song', s: 'Same practice', go: leave },
         {
           h: 'Practice something else',
@@ -6473,11 +6483,9 @@
   ];
   /* how far away the walk is. A fast dog gets a wider view, so that there is always time to see what comes: about 1.6 seconds of road.
    Everything shrinks towards the feet of the dog, so the place where you press stays where it was */
-  const FARN = ['Auto', 'Close', 'A bit away', 'Far', 'Very far'],
-    FAR = [0, 1, 0.8, 0.65, 0.5],
-    far = { z: 1 };
+  const far = { z: 1 };
   function farAway(r) {
-    const fixed = FAR[opt.zoom || 0],
+    const fixed = (opt.zoom || 0) / 100,
       to = r.title || r.les ? 1 : fixed || clamp((X1 - DOGX - 70) / (1.6 * (r.s.px || 470)), 0.55, 1);
     far.z += (to - far.z) * 0.06;
     if (abs(to - far.z) < 0.002) far.z = to;
@@ -6980,7 +6988,7 @@
     r.m = m;
     r.vox = b < 8 ? [] : OP.vox.filter((v) => m >= v.b - 0.02 && m < v.b + v.d + 1.6);
     const n = r.vox.filter((v) => m < v.b + v.d).pop();
-    s.px = SPD[opt.spd] || 470;
+    s.px = runPx() || 470;
     s.h = 8;
     s.dance = sec === 1 ? 1 : n?.how ? 2 : 1;
     s.sing = n && !n.hum ? now() + 0.05 : 0;
@@ -7535,10 +7543,10 @@
       s: 'Default songs, Recorded songs',
       n: 'Default songs, MIDI songs',
       m: 'Default songs, Tracker songs',
-      x: 'Songs folder',
-      l: 'Free library' + (d.c ? ', ' + d.c : ''),
+      x: 'Your music, Songs folder',
+      l: 'Free library' + (d.ok ? ', Checked songs' : '') + (d.c ? ', ' + d.c : ''),
       a: 'The Mod Archive' + (ARCH.some((x) => x.key === d.key) ? ", Members' favourites" : ', a surprise'),
-      o: 'Your music',
+      o: ['Your music', ...(d.dir || [])].join(', '),
     })[d.key.split('-')[0][0]] || '';
   /* ---------- the song lab: look inside a song ----------
    The sound, the beats, everything the game heard, which of it became a step, and why the rest did not.
@@ -8510,6 +8518,801 @@
       m.fillRect(p * k - 1, 0, 2, mh);
     }
   }
+  /* ---------- choosing music: sources, folders, categories and search ---------- */
+  const LAB_ = (h) => ({ lab: 1, h }); // a line of text between the choices. The cursor steps over it
+  /* a random song that is already chosen, and plays, when the cursor gets here. Move away and back for another one */
+  const rndIt = (L, s, h = 'Random') => ({
+    h,
+    s,
+    v: '▶',
+    roll: () => any(L),
+    go() {
+      this.lv !== undefined
+        ? pickLv(this.lv)
+        : pickSong(
+            this.d,
+            L.filter((d) => d.key),
+          );
+    },
+  });
+  function land() {
+    const s = top1(),
+      x = s.X?.[s.i];
+    if (!x?.roll) {
+      if (x) s.rl = null;
+      return;
+    }
+    if (!s.rl || s.rl.i !== s.i || s.rl.h !== x.h) s.rl = { i: s.i, h: x.h, p: x.roll() };
+    const p = s.rl.p;
+    if (p === undefined) return;
+    let t;
+    if (typeof p === 'number') {
+      x.lv = p;
+      t = GAMES[cur].lv[p][0];
+    } else {
+      x.d = p;
+      t = p.t + (p.a ? ', ' + p.a : '');
+    }
+    const e = $('list').children[s.i]?.querySelector('small');
+    if (e) e.textContent = '♪ ' + t;
+  }
+  /* lists stay short: a long one is cut into parts by the alphabet */
+  const SPLIT = 50,
+    bare = (t) => String(t).replace(/^[^\p{L}\p{N}]+/u, '') || String(t),
+    byName = (a, b) => bare(a.t).localeCompare(bare(b.t), undefined, { numeric: true, sensitivity: 'base' }),
+    ini = (t) => {
+      const x = bare(t).slice(0, 3).trim();
+      return x[0]?.toUpperCase() + x.slice(1).toLowerCase();
+    };
+  function parts(L, sub, row) {
+    if (L.length <= SPLIT) return L.map((d) => row(d));
+    const n = min(12, Math.ceil(L.length / 40)),
+      o = [];
+    for (let i = 0; i < n; i++) {
+      const c = L.slice(Math.round((i * L.length) / n), Math.round(((i + 1) * L.length) / n)),
+        h = `${ini(c[0].t)} to ${ini(c[c.length - 1].t)}`;
+      o.push({
+        h,
+        s: c.length + (c[0].key ? ' songs' : ' artists'),
+        go: () =>
+          go({
+            t: h,
+            sub,
+            i: c[0].key ? 1 : 0,
+            L: () => [...(c[0].key ? [rndIt(c, 'Any of these ' + c.length)] : []), ...parts(c, sub, row)],
+          }),
+      });
+    }
+    return o;
+  }
+  const songRows = (L, sub) =>
+    parts(L.length > SPLIT ? [...L].sort(byName) : L, sub, (d) =>
+      d.lv !== undefined
+        ? { lv: d.lv, h: d.t, s: d.a, go: () => pickLv(d.lv) }
+        : songIt(
+            d,
+            L.filter((x) => x.lv === undefined),
+          ),
+    );
+  const songs = (t, sub, L) => ({
+    t,
+    sub,
+    i: 1,
+    L: () => {
+      const l = L();
+      return [
+        ...(l.length
+          ? [
+              rndIt(
+                l.filter((d) => d.lv === undefined),
+                'Any of these ' + l.length,
+              ),
+            ]
+          : []),
+        ...songRows(l, t),
+      ];
+    },
+  });
+  const group = (L, f) => {
+    const m = new Map();
+    for (const d of L) {
+      const k = f(d);
+      if (k !== undefined) m.has(k) ? m.get(k).push(d) : m.set(k, [d]);
+    }
+    return m;
+  };
+  const catRows = (L, f, sub, order) => {
+    const m = group(L, f);
+    return [...m]
+      .sort(order ? (a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) : () => 0)
+      .map(([k, l]) => ({ h: k, s: l.length + (l.length === 1 ? ' song' : ' songs'), go: () => go(songs(k, sub, () => l)) }));
+  };
+  /* a song from anywhere. Of the big library only the checked ones, so that a random song always has a good beat */
+  let wildL = null;
+  const wildD = () => {
+    const F = FREE.filter((d) => d.ok),
+      p = [INC, TUNES, NOTES, F, F, F, ARCH, mine, EXTRA].filter((l) => l.length);
+    wildL = p.length ? any(p) : TUNES;
+    return any(wildL);
+  };
+  function wild() {
+    const d = wildD();
+    pickSong(d, wildL);
+  }
+
+  /* ---------- pages of songs from a service on the web ---------- */
+  const pager = (ask1) => {
+    const a = {
+      L: [],
+      n: undefined,
+      busy: 0,
+      err: 0,
+      end: 0,
+      show() {
+        if (mode === 'levels' && top1().pg?.includes(a)) draw();
+      },
+      async get() {
+        if (a.busy) return;
+        a.busy = 1;
+        a.err = 0;
+        a.show();
+        try {
+          const r = await ask1(a.n);
+          a.n = r.next;
+          a.end = r.end;
+          const have = new Set(a.L.map((d) => d.key));
+          a.L.push(...r.L.filter((d) => !have.has(d.key)));
+        } catch (e) {
+          a.err = e === 'key' ? 2 : 1;
+        }
+        a.busy = 0;
+        a.show();
+      },
+    };
+    return a;
+  };
+  const pgRows = (a, who) => [
+    ...a.L.map((d) => songIt(d, a.L)),
+    a.busy
+      ? { h: 'Looking…', s: 'Asking ' + who, go() {}, act: 1 }
+      : a.err === 2
+        ? { h: 'The key does not work', s: who + ' does not know it', go: () => go(keyS1()), act: 1 }
+        : a.err
+          ? { h: 'Try again', s: who + ' did not answer. Are you online?', go: a.get, act: 1 }
+          : a.end
+            ? { h: a.L.length ? 'That is all' : 'Nothing found', s: who, go() {}, act: 1 }
+            : { h: 'More from ' + who, s: 'The next songs', go: a.get, act: 1 },
+  ];
+  const remS = (t, who, f) => {
+    const a = pager(f),
+      s = { t, sub: who, pg: [a], i: 0, L: () => [...(a.L.length ? [rndIt(a.L, 'One of these')] : []), ...pgRows(a, who)] };
+    setTimeout(async () => {
+      await a.get();
+      if (a.L.length && s.i === 0) {
+        s.i = 1;
+        s.rl = null;
+        a.show();
+      }
+    });
+    return s;
+  };
+  const audP = (q, g) => (n) => audius(q, g, n || 0);
+
+  /* The Mod Archive searches for you when you have a key of your own. They give one to who asks on their forum. It stays in this browser */
+  let modKey = load('mak', '');
+  const MODG = [
+    ['Chiptune', 54],
+    ['Demo style', 55],
+    ['Electronic', 1],
+    ['House', 10],
+    ['Techno', 7],
+    ['Trance', 71],
+    ['Drum and bass', 6],
+    ['Breakbeat', 9],
+    ['Dance', 3],
+    ['Ambient', 2],
+    ['Chillout', 106],
+    ['Synth pop', 61],
+    ['Pop', 12],
+    ['Disco', 58],
+    ['Funk', 32],
+    ['Jazz', 29],
+    ['Rock', 13],
+    ['Metal', 36],
+    ['Hip-hop', 22],
+    ['Reggae', 27],
+    ['Ska', 24],
+    ['Orchestral', 50],
+    ['Piano', 59],
+    ['Video game', 8],
+    ['Comedy', 45],
+    ['Christmas', 72],
+    ['Halloween', 82],
+  ];
+  const modP =
+    (type, q) =>
+    async (n = 1) => {
+      const r = await fetch(
+        `https://modarchive.org/data/xml-tools.php?key=${encodeURIComponent(modKey)}&request=search&type=${type}&query=${encodeURIComponent(q)}&page=${n}`,
+      );
+      if (!r.ok) throw 0;
+      const x = new DOMParser().parseFromString(await r.text(), 'text/xml'),
+        one = (e, t) => e.getElementsByTagName(t)[0]?.textContent.trim() || '',
+        er = one(x, 'error');
+      if (er) {
+        if (/key/i.test(er)) throw 'key';
+        if (/no results|not found/i.test(er)) return { L: [], end: 1 };
+        throw 0;
+      }
+      const L = [];
+      for (const m of x.getElementsByTagName('module')) {
+        const f = one(m, 'filename'),
+          id = +one(m, 'id'),
+          A = m.getElementsByTagName('artist')[0],
+          a = A ? one(A, 'alias') : one(m, 'alias');
+        if (id && (!f || TRACK.test(f))) L.push(arch(id, (one(m, 'songtitle') || f).slice(0, 60), a.slice(0, 40)));
+      }
+      return { L, next: n + 1, end: n >= (+one(x, 'totalpages') || 1) };
+    };
+  const openWeb = (u) => {
+    if (!window.open(u, '_blank', 'noopener')) toast('Open this page yourself: ' + u.replace('https://', ''), 9000);
+  };
+  const modWeb = (q) => ({
+    h: 'Search on their website',
+    s: 'Download a song there, then drop it here',
+    go: () =>
+      openWeb(
+        'https://modarchive.org/index.php?request=search&search_type=filename_or_songtitle&submit=Find&query=' +
+          encodeURIComponent(q || ''),
+      ),
+  });
+  const keyRow = () => ({
+    h: modKey ? 'Your search key' : 'Search the whole archive in here',
+    s: modKey ? 'Change it or take it out' : 'Needs a key from The Mod Archive',
+    go: () => go(keyS1()),
+    act: 1,
+  });
+  const keyS1 = () => ({
+    t: 'Search key',
+    sub: 'The Mod Archive',
+    find: 'Paste your key, then Enter',
+    i: 0,
+    run(v) {
+      modKey = v.replace(/[^\w-]/g, '').slice(0, 80);
+      save('mak', modKey);
+      $('q').value = '';
+      toast(modKey ? 'Saved in this browser. Search is ready to try' : 'That is not a key', 4000);
+      if (modKey) leave();
+      else draw();
+    },
+    card: () =>
+      '<h2>A key for The Mod Archive</h2><p>They only let programs search with a personal key. Ask for one on their forum: say it is a dance pad game that you play yourself, and that it is not for sale. Someone there looks at it by hand.</p><p class="dim">The key stays in this browser and only goes to The Mod Archive.</p>',
+    L: () => [
+      { h: 'Ask for a key', s: 'Opens their forum', go: () => openWeb('https://modarchive.org/forums/index.php?topic=1950.0') },
+      ...(modKey
+        ? [
+            {
+              h: 'Take my key out',
+              s: 'Searching here stops working',
+              act: 1,
+              go: () => {
+                modKey = '';
+                save('mak', '');
+                toast('Your key is gone');
+                leave();
+              },
+            },
+          ]
+        : []),
+      { h: 'Back', go: leave, act: 1 },
+    ],
+  });
+
+  /* ---------- search. What is known here shows while you type, the services answer after Enter ---------- */
+  const hits = (P, q) => {
+    const w = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!w.length) return [];
+    const o = [];
+    for (const d of P) {
+      const t = String(d.t).toLowerCase(),
+        s = t + ' ' + String(d.a || '').toLowerCase() + ' ' + String(d.k || d.c || '').toLowerCase();
+      if (w.every((x) => s.includes(x))) o.push([t.startsWith(w[0]) ? 0 : w.every((x) => t.includes(x)) ? 1 : 2, o.length, d]);
+    }
+    return o.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  };
+  function findS(sub, o) {
+    let q = '',
+      H1 = [],
+      pg = [],
+      pn = [],
+      done = 0;
+    const ask = (v) => {
+      pg = [];
+      pn = [];
+      if (o.aud) {
+        pg.push(pager(audP(v, '')));
+        pn.push('Audius');
+      }
+      if (o.mod && modKey) {
+        pg.push(pager(modP('filename_or_songtitle', v)));
+        pn.push('The Mod Archive');
+      }
+      s.pg = pg;
+      pg.forEach((a) => a.get());
+    };
+    const s = {
+      t: 'Search',
+      sub,
+      find: 'Artist, song or style',
+      i: 0,
+      get qv() {
+        return q;
+      },
+      type(v) {
+        v = v.trim().slice(0, 80);
+        if (v === q) return;
+        q = v;
+        H1 = o.loc ? hits(o.loc(), q) : [];
+        pg = [];
+        pn = [];
+        s.pg = [];
+        done = 0;
+        s.i = 0;
+        draw();
+      },
+      run(v) {
+        s.type(v);
+        if (q && !done) {
+          done = 1;
+          ask(q);
+          draw();
+        }
+      },
+      L() {
+        if (!q) return [{ h: 'Type what you look for', s: 'Then press Enter', act: 1, go: () => $('q').focus() }];
+        const far = o.aud || (o.mod && modKey),
+          many = pg.length + (o.loc ? 1 : 0) > 1,
+          r = [];
+        if (o.loc) {
+          if (many && H1.length) r.push(LAB_(o.name || 'In the game'));
+          const cap = many || (far && !done) ? 8 : 40;
+          r.push(...songRows(H1.slice(0, cap)));
+          if (H1.length > cap)
+            r.push({ h: `${H1.length - cap} more`, s: 'See all of them', go: () => go(songs('“' + q + '”', sub, () => H1)) });
+        }
+        pg.forEach((a, i) => {
+          if (many) r.push(LAB_(pn[i]));
+          r.push(...pgRows(a, pn[i]));
+        });
+        if (far && !done)
+          r.push({
+            h: 'Search ' + [o.aud ? 'Audius' : '', o.mod && modKey ? 'The Mod Archive' : ''].filter(Boolean).join(' and '),
+            s: 'Or press Enter',
+            act: 1,
+            go: () => s.run(q),
+          });
+        if (o.mod && !modKey) {
+          if (r.length && o.only) r.push(LAB_('The whole archive'));
+          if (o.only) r.push(modWeb(q), ...(NET ? [keyRow()] : []));
+        }
+        if (!r.length) r.push({ h: 'Nothing found', s: 'Try fewer letters', act: 1, go: () => $('q').focus() });
+        return r;
+      },
+    };
+    return s;
+  }
+  const findRow = (sub, s, o) => ({ h: 'Search', s, v: '🔍', go: () => go(findS(sub, o)) });
+  const tuneL = () => GAMES[cur].lv.map((l, i) => ({ lv: i, key: 't' + i, t: l[0], a: 'Built-in tune, ' + (STYN[l[1]] || '') }));
+
+  /* ---------- the first choice ---------- */
+  const MOREINFO =
+    'This web page may not fetch music from other sites. The downloaded game can: it streams a big free library, The Mod Archive and Audius, and all of them can be searched.';
+  const sources = () => ({
+    t: 'Choose the music',
+    sub: SOLO ? '' : GAMES[cur].name,
+    i: mine.length + EXTRA.length ? 0 : 1,
+    L: () => [
+      {
+        h: 'Your music',
+        s: mine.length + EXTRA.length ? mine.length + EXTRA.length + ' songs' : 'Nothing yet, add some at the bottom',
+        go: () => go(mineS()),
+        info: 'Your own songs, sorted by the folders they came from.',
+      },
+      {
+        h: 'Default songs',
+        s: INC.length + NOTES.length + TUNES.length + GAMES[cur].lv.length + ' that come with the game',
+        go: () => go(defS()),
+        info: 'Recorded songs, MIDI songs, tracker songs and built-in tunes, by mood or by kind.',
+      },
+      LAB_('API'),
+      ...(NET
+        ? [
+            {
+              h: 'Free library',
+              s: FREE.length.toLocaleString('en') + ' public domain songs',
+              go: () => go(freeS()),
+              info: 'Streamed as you pick them. Browse by style or artist, or search.',
+            },
+            {
+              h: 'The Mod Archive',
+              s: 'Tracker music since the Amiga',
+              go: () => go(archS()),
+              info: "The members' favourites from the biggest collection of tracker music, a surprise out of the whole archive, or your own search.",
+            },
+            {
+              h: 'Audius',
+              s: 'New music, by style or search',
+              go: () => go(audS()),
+              info: 'Independent artists share their music here. See what is trending, or search for an artist, song or mood.',
+            },
+          ]
+        : [
+            {
+              h: 'The Mod Archive',
+              s: ARCH.length + ' tracker classics, to download there',
+              go: () =>
+                go({
+                  t: 'The Mod Archive',
+                  sub: 'Opens their page. Download it, then drop it here',
+                  L: () => [modWeb(), ...ARCH.map((d) => ({ h: d.t, s: d.a, go: () => openWeb(d.link) }))],
+                }),
+              info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
+            },
+            { h: 'Free library and Audius', s: 'In the downloaded game', go: () => toast(MOREINFO, 9000), info: MOREINFO },
+          ]),
+      LAB_('Anywhere'),
+      findRow('Everywhere', 'In all the music above', {
+        loc: () => [...mine, ...EXTRA, ...INC, ...NOTES, ...TUNES, ...tuneL(), ...FREE, ...(NET ? ARCH : [])],
+        aud: NET,
+        mod: NET,
+      }),
+      {
+        h: 'Random song',
+        s: 'From anywhere',
+        v: '▶',
+        roll: wildD,
+        go() {
+          pickSong(this.d, wildL?.includes(this.d) ? wildL : [this.d]);
+        },
+      },
+      ...(recentL().length
+        ? [
+            {
+              h: 'Recently heard',
+              s: 'Find a song again, also a random one',
+              go: () =>
+                go({
+                  ...songs('Recently heard', 'The last one first', recentL),
+                  i: 0,
+                  L: () => recentL().map((d) => songIt(d, recentL())),
+                }),
+            },
+          ]
+        : []),
+      addRow(),
+    ],
+  });
+  /* the songs that come with the game. The moods are a first guess from their names and styles */
+  const MOOD = {
+    'Synthwave and night':
+      's-universe s-solitude s-prowler s-danced s-cyber s-drama s-retro m-midnight_drive.xm n-vaporwave.mid n-andromeda.mid n-neutron_stars.mid n-the_berggren_malde_complex.mid',
+    'Dance and electronic':
+      's-breath n-gods_of_trance.mid n-rhythmove.mid m-PCM_AKKORD3.mptm m-headspin.xm m-Brute_VII_2.it m-SketchB_1.mptm',
+    'Chiptune and games':
+      's-legends m-8bitMelody.xm m-puppylandCLEAN.it m-doggoCLEAN.it m-haydenCLEAN.it m-Menu_Song.xm m-the_fridge_is_hungry.xm m-which_brand_of_mustard_shall_i_buy.xm m-raspberry_jam.xm n-theme_song.mid',
+    'Adventure and battle':
+      'n-airship.mid n-battle_2.mid n-chase.mid n-pirates.mid n-town.mid n-the_journey_continues.mid n-fountain_of_the_fairies.mid n-history.mid m-Evil_boss.xm m-Wander_in_a_dungeon.xm m-CaveHubTrash2Game.mptm s-puppet',
+    Chill:
+      'm-my_street.xm m-blue_intermission.xm m-napping_on_a_cloud.xm n-casual_afternoon.mid n-rainy_streets.mid n-chrissy.mid n-valentin.mid n-tocada_por_uma_deusa.mid n-the_invisible_gardener.mid',
+  };
+  for (const k in MOOD) {
+    const s = new Set(MOOD[k].split(' '));
+    for (const d of [...INC, ...NOTES, ...TUNES]) if (s.has(d.key)) d.c = k;
+  }
+  const defS = () => {
+    const all = [...INC, ...NOTES, ...TUNES],
+      MO = [...Object.keys(MOOD), 'Odd ones'];
+    return {
+      t: 'Default songs',
+      sub: SOLO ? '' : GAMES[cur].name,
+      i: 3,
+      L: () => [
+        findRow('Default songs', 'By name or artist', { loc: () => [...all, ...tuneL()] }),
+        rndIt([...all, ...GAMES[cur].lv.keys()], 'Any of the ' + (all.length + GAMES[cur].lv.length)),
+        LAB_('By mood'),
+        ...catRows(all, (d) => d.c || 'Odd ones', 'Default songs', MO),
+        LAB_('By kind'),
+        ...(INC.length
+          ? [
+              {
+                h: 'Recorded songs',
+                s: INC.length + ' songs, synthwave and beats',
+                info: 'Ordinary recordings. The game finds the beat by listening.',
+                go: () => go(songs('Recorded songs', 'Default songs', () => INC)),
+              },
+            ]
+          : []),
+        {
+          h: 'MIDI songs',
+          s: NOTES.length + " songs, played by the page's own band",
+          info: 'The file holds the notes, and the game plays them on sampled instruments. Everything you press is checked against those notes.',
+          go: () => go(songs('MIDI songs', 'Default songs', () => NOTES)),
+        },
+        {
+          h: 'Tracker songs',
+          s: TUNES.length + ' songs, like on the Amiga',
+          info: 'The file holds the notes and the instruments. Everything you press is checked against those notes.',
+          go: () => go(songs('Tracker songs', 'Default songs', () => TUNES)),
+        },
+        ...(SOLO
+          ? [
+              {
+                h: 'Built-in tunes',
+                s: GAMES[cur].lv.length + ' tunes, played by the page itself',
+                go: () => go(levelsS()),
+                info: 'No download at all: the page plays these note by note.',
+              },
+            ]
+          : []),
+      ],
+    };
+  };
+
+  /* ---------- your own songs, in the folders they came from ---------- */
+  const addRow = () => ({
+    h: 'Add your own songs',
+    s: 'Files or whole folders',
+    add: 1,
+    v: '+',
+    go: () => go(addS()),
+    info: 'MP3, WAV, OGG, FLAC, MIDI and tracker files. You can also drop files and folders anywhere on the page.',
+  });
+  const addS = () => ({
+    t: 'Add your own songs',
+    sub: 'They stay on this device',
+    L: () => [
+      {
+        h: 'Add a folder',
+        s: 'With all the folders inside it',
+        add: 1,
+        v: '+',
+        go: () => $('dir').click(),
+        info: 'Every folder becomes a category under Your music. Add as many as you like, one after another, or drop several on the page at once.',
+      },
+      { h: 'Add songs', s: 'Pick one or more files', add: 1, v: '+', go: () => $('file').click() },
+      ...(DISK && Object.keys(near).length
+        ? [
+            {
+              h: 'Play the default songs offline',
+              s: [...INC, ...TUNES, ...NOTES].some((d) => d.file) ? 'They are ready' : 'Pick the folder “songs” next to the game',
+              go: () => $('dir').click(),
+              info: 'A browser may not read files next to a page by itself. Pick that folder once, and no internet is needed.',
+            },
+          ]
+        : []),
+    ],
+  });
+  const dirOf = (d) => d.dir || [],
+    inDir = (p) => mine.filter((d) => p.every((x, i) => dirOf(d)[i] === x));
+  function mineS(p = []) {
+    return {
+      t: p.length ? p[p.length - 1] : 'Your music',
+      sub: p.length > 1 ? p.slice(0, -1).join(' / ') : p.length ? 'Your music' : 'Stays on this device',
+      mine: 1,
+      dir: p,
+      i: mine.length ? 1 : 0,
+      L: () => {
+        const all = inDir(p),
+          n = p.length,
+          subs = [
+            ...group(
+              all.filter((d) => dirOf(d).length > n),
+              (d) => dirOf(d)[n],
+            ),
+          ].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' })),
+          loose = all.filter((d) => dirOf(d).length === n),
+          X = n ? [] : EXTRA;
+        return [
+          ...(all.length > 9 ? [findRow(n ? p[n - 1] : 'Your music', 'By name or folder', { loc: () => inDir(p) })] : []),
+          ...(all.length > 1 ? [rndIt(all, 'Any of these ' + all.length)] : []),
+          ...(X.length
+            ? [
+                {
+                  h: 'Songs folder',
+                  s: X.length + ' listed in songs.js',
+                  go: () => go(songs('Songs folder', 'Your music', () => X)),
+                },
+              ]
+            : []),
+          ...subs.map(([k, l]) => {
+            const q = new Set(l.filter((d) => dirOf(d).length > n + 1).map((d) => dirOf(d)[n + 1])).size;
+            return {
+              h: k,
+              s: l.length + (l.length === 1 ? ' song' : ' songs') + (q ? `, ${q} ${q === 1 ? 'folder' : 'folders'} inside` : ''),
+              go: () => go(mineS([...p, k])),
+            };
+          }),
+          ...(subs.length && loose.length ? [LAB_('Songs')] : []),
+          ...songRows(loose, n ? p[n - 1] : 'Your music'),
+          ...(all.length || X.length
+            ? []
+            : [{ h: 'Nothing here yet', s: 'Add a file or a whole folder', act: 1, go: () => go(addS()) }]),
+          addRow(),
+        ];
+      },
+    };
+  }
+
+  /* ---------- the free library: thousands of songs, sorted by the words in their names ---------- */
+  const LC = [
+    'Jazz and swing',
+    'Lo-fi and chill',
+    'Synthwave and electronic',
+    'Chiptune',
+    'Rock and metal',
+    'Battle and boss',
+    'Dungeon and spooky',
+    'Town, fields and adventure',
+    'Happy and funny',
+    'Piano and orchestra',
+    'All the others',
+  ];
+  for (const d of FREE) d.ok = 1;
+  if (NET)
+    setTimeout(async () => {
+      try {
+        const z = atob((typeof BIN === 'undefined' ? $('lib').textContent : BIN.lib).trim()),
+          b = new Uint8Array(z.length);
+        for (let i = 0; i < z.length; i++) b[i] = z.charCodeAt(i);
+        const T = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text(),
+          have = new Map(FREE.map((d) => [d.key, d]));
+        for (const l of T.split('\n')) {
+          const [n, p, t, a, c] = l.split('\t'),
+            k = 'l-' + n + p,
+            o = have.get(k);
+          if (o) o.k = LC[c];
+          else
+            FREE.push({ key: k, t, a, k: LC[c], c: LC[c], url: GH(n, p), far: 1, lic: PD, mod: TRACK.test(p) ? 1 : undefined });
+        }
+        for (const d of FREE) d.k ||= LC[10];
+        if (mode === 'levels' && nav.length > 1 && document.activeElement !== $('q')) draw();
+      } catch (e) {
+        console.warn('library', e);
+      }
+    }, 300);
+  const freeS = () => {
+    const ok = FREE.filter((d) => d.ok);
+    return {
+      t: 'Free library',
+      sub: 'Public domain, streamed from the web',
+      i: 0,
+      L: () => [
+        findRow('Free library', 'By song, artist or style', { loc: () => FREE }),
+        rndIt(ok, 'One of the checked songs'),
+        {
+          h: 'Checked songs',
+          s: ok.length + ' with a clear beat',
+          info: 'Songs that the beat finder follows well.',
+          go: () =>
+            go({
+              t: 'Checked songs',
+              sub: 'Free library',
+              i: 1,
+              L: () => [rndIt(ok, 'Any of the ' + ok.length), ...catRows(ok, (d) => d.c, 'Checked songs')],
+            }),
+        },
+        {
+          h: 'Artists',
+          s: 'From A to Z',
+          go: () =>
+            go({
+              t: 'Artists',
+              sub: 'Free library',
+              L: () =>
+                parts([...group(FREE, (d) => d.a || 'Unknown')].map(([t, l]) => ({ t, l })).sort(byName), 'Artists', (x) => ({
+                  h: x.t,
+                  s: x.l.length + (x.l.length === 1 ? ' song' : ' songs'),
+                  go: () => go(songs(x.t, 'Artists', () => x.l)),
+                })),
+            }),
+        },
+        LAB_('By style'),
+        ...catRows(FREE, (d) => d.k, 'Free library', LC),
+      ],
+    };
+  };
+  const archS = () => ({
+    t: 'The Mod Archive',
+    sub: 'Tracker music since the Amiga',
+    i: 1,
+    L: () => [
+      findRow('The Mod Archive', modKey ? 'The whole archive' : 'The favourites here, or their website', {
+        loc: () => ARCH,
+        mod: 1,
+        only: 1,
+        name: 'Favourites',
+      }),
+      {
+        h: 'Surprise me',
+        s: 'Any tune out of the archive',
+        v: '▶',
+        roll: surprise,
+        go() {
+          pickSong(this.d, [this.d]);
+          loadSong(this.d);
+        },
+      },
+      {
+        h: "Members' favourites",
+        s: ARCH.length + ' classics',
+        go: () => go(songs('Favourites', 'The Mod Archive', () => ARCH)),
+      },
+      ...(modKey
+        ? [
+            LAB_('By style'),
+            ...MODG.map(([h, id]) => ({ h, s: 'From the archive', go: () => go(remS(h, 'The Mod Archive', modP('genre', id))) })),
+          ]
+        : []),
+      keyRow(),
+    ],
+  });
+  const audS = () => ({
+    t: 'Audius',
+    sub: 'Music by independent artists',
+    i: 1,
+    L: () => [
+      findRow('Audius', 'Artist, song or mood', { aud: 1 }),
+      { h: 'Trending now', s: 'In every style', go: () => go(remS('Trending now', 'Audius', audP('', ''))) },
+      LAB_('By style'),
+      ...GENRES.map((g) => ({ h: g, s: 'Trending this month', go: () => go(remS(g, 'Audius', audP('', g))) })),
+    ],
+  });
+
+  /* ---------- three sliders that you hear and see at once: song speed, run speed and zoom ---------- */
+  const slS = (t, sub, vol, o = {}) => ({ t, sub, vol, ...o, L: () => [{ h: 'Back', go: leave }] });
+  const speedL = (o) => ({
+      h: 'Song speed',
+      s: 'Slower or faster music',
+      v: (opt.rate || 100) + '%',
+      go: () => go(slS('Song speed', '100% is normal. The music keeps its pitch', 'rate', o)),
+    }),
+    runL = (o) => ({
+      h: 'Run speed',
+      s: 'How fast the dog goes, not the music',
+      v: opt.spd ? opt.spd + '%' : 'Auto',
+      go: () => go(slS('Run speed', 'A faster dog puts more space between the notes', 'spd', o)),
+    }),
+    zoomL = (o) => ({
+      h: 'Zoom',
+      s: 'How much of the road you see',
+      v: opt.zoom ? opt.zoom + '%' : 'Auto',
+      go: () => go(slS('Zoom', 'Auto looks further ahead in fast songs', 'zoom', o)),
+    }),
+    slidersL = (o) => [speedL(o), ...(SOLO ? [runL(o), zoomL(o)] : [])];
+  /* the song at the chosen speed. Until the stretched sound is ready the plain one plays faster or slower, so you hear the change right away */
+  const ready = (T) =>
+    T.buf
+      ? Promise.resolve(T.buf)
+      : (T.wait ||= stretch(T.src0.buf, T.rate, () => T.src0.fast !== T).then((b) => {
+          T.wait = null;
+          if (b) T.buf = b;
+          return b;
+        }));
+  let warmT;
+  function slowUp(T) {
+    clearTimeout(warmT);
+    if (T && !T.buf)
+      warmT = setTimeout(async () => {
+        await ready(T);
+        if (T.buf && run?.kind === 'prev' && run.song === T && B.src) {
+          const o = B.src;
+          run.src = 0;
+          try {
+            o.stop(ac.currentTime + 0.05);
+          } catch {}
+        }
+      }, 320);
+  }
   /* ---------- screens: one vertical list at a time. ▲ ▼ move, ▶ goes in, ◀ goes back ---------- */
   let tt;
   function toast(s, ms = 3500) {
@@ -8550,10 +9353,16 @@
     },
     curD = () => top1()?.d || curIt()?.d;
   function go(s) {
-    nav.push({ i: 0, ...s });
+    $('q').blur();
+    nav.push('qv' in s ? s : { i: 0, ...s });
     ui(1);
     draw();
+    if (s.find && !coarse) {
+      $('q').focus();
+      clearTimeout(later);
+    }
   }
+  const coarse = matchMedia('(pointer:coarse)').matches;
   function leave() {
     if (nav.length > 1) {
       nav.pop();
@@ -8576,6 +9385,7 @@
     const s = top1();
     s.X = s.L();
     s.i = clamp(s.i, 0, s.X.length - 1);
+    if (s.X[s.i]?.lab) s.i += s.i + 1 < s.X.length ? 1 : -1;
     if (s.pick) s.pick(s.i);
     paused = false;
     if (mode !== 'levels') lock = now() + 0.12;
@@ -8589,6 +9399,11 @@
     $('sub').textContent = s.sub || '';
     const q = $('q');
     q.hidden = !s.find;
+    if (s.find && shown !== s) {
+      q.placeholder = s.find;
+      q.setAttribute('aria-label', s.find);
+      q.value = s.qv || '';
+    }
     const l = $('list'),
       fresh = shown !== s;
     shown = s;
@@ -8607,13 +9422,16 @@
       a.textContent = x.h;
       c.textContent = x.s || '';
       b.classList.toggle('lk', !!x.lock);
+      b.classList.toggle('lab', !!x.lab);
+      b.classList.toggle('add', !!x.add);
       b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, curDf()) : x.go && !x.act ? '▶' : '';
       b.lastChild.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
     });
     clearTimeout(pvT);
     if (fresh) roll.c = null;
     mark();
-    preview();
+    if (document.activeElement === $('q')) clearTimeout(later);
+    else preview();
   }
   /* one marker for the whole list. Its place follows from one number, the cursor, that glides to the chosen line. So nothing can go back and forth */
   const roll = { c: null, t: 0, n: 0 };
@@ -8642,6 +9460,7 @@
     rollTo(roll.c);
   }
   function mark(quick) {
+    land();
     const s = top1(),
       n = s.X.length;
     [...$('list').children].forEach((b, i) => b.setAttribute('aria-current', i === s.i));
@@ -8651,14 +9470,16 @@
     }
     rollTo(roll.c);
     if (!quick) side(curIt());
-    $('more').textContent = n > 8 ? `${s.i + 1} of ${n}` : '';
+    $('more').textContent =
+      n > 8 ? `${s.X.slice(0, s.i + 1).filter((x) => !x.lab).length} of ${s.X.filter((x) => !x.lab).length}` : '';
   }
   /* the marker goes first. The card and the music follow a moment later, when the cursor rests */
   function move(v) {
     const s = top1();
     if (ask) return;
     if (s.vol) return nudge(-5 * Math.sign(v));
-    s.i = wrap(s.i + v, s.X.length);
+    do s.i = wrap(s.i + v, s.X.length);
+    while (s.X[s.i].lab);
     ui(0);
     if (s.pick) s.pick(s.i);
     mark(1);
@@ -8680,7 +9501,8 @@
       g = GAMES[cur],
       el = $('side');
     let h = '';
-    if (s.card) h = s.card();
+    if (s.vol);
+    else if (s.card) h = s.card();
     else {
       const d = s.d || x?.d;
       if (x?.card) h = x.card();
@@ -8712,6 +9534,7 @@
       sub: SOLO ? 'Take a doodled dog through a notebook, to any song' : 'Seven rhythm games for a dance pad',
       home: 1,
       L: () => [
+        { h: SOLO ? 'Quick play' : 'Start', s: SOLO ? 'Play songs' : 'Pick a game', go: () => go(SOLO ? sources() : games()) },
         ...(SOLO
           ? [
               {
@@ -8726,7 +9549,6 @@
               },
             ]
           : []),
-        { h: SOLO ? 'Quick play' : 'Start', s: SOLO ? 'Play songs' : 'Pick a game', go: () => go(SOLO ? sources() : games()) },
         ...(SOLO
           ? [
               { h: 'Practice', s: 'Eighths, doubles, footing and more', go: () => go(drillsS()) },
@@ -8785,7 +9607,7 @@
         ...diffs(() => start(d), d.key, d),
         ownL(d.key, d.t, () => start(d), undefined, d),
         { h: 'Tap the beat', s: 'If the timing feels off', go: startTap },
-        speedL(),
+        ...slidersL({ d }),
         { h: 'Look inside', s: 'See how the steps are made', go: () => openLab(d) },
       ],
     });
@@ -8808,7 +9630,7 @@
       L: () => [
         ...diffs(() => play(i), i),
         ownL('t' + i, GAMES[cur].lv[i][0], () => play(i), i),
-        speedL(),
+        ...slidersL({ lv: i }),
         ...(SOLO ? [{ h: 'Look inside', s: 'See how the steps are made', go: () => openLab(null, i) }] : []),
       ],
     });
@@ -8862,11 +9684,11 @@
           h: 'How many',
           s: 'Steps a second, if the song has them',
           v: o.a + ' a second',
-          go: () => go({ t: 'How many', sub: 'Steps a second', vol: 'own', L: () => [{ h: 'Back', go: leave }] }),
+          go: () => go({ t: 'How many', sub: 'Steps a second', vol: 'own', d, lv, L: () => [{ h: 'Back', go: leave }] }),
         },
         val('Doubles', 'Two arrows at the same time', OWND[o.d], c('d', 5)),
         val('Footing', OWNFS[o.f], FTN[o.f], c('f', 3)),
-        speedL(),
+        ...slidersL({ d, lv }),
         {
           h: 'Play',
           s: name,
@@ -8932,174 +9754,6 @@
     clearTimeout(later);
     loadSong(d);
   }
-  const songs = (t, sub, L) => ({
-    t,
-    sub,
-    L: () => {
-      const l = L();
-      return [{ h: 'Random', s: 'Let fate choose', go: () => pickSong(any(l), l) }, ...l.map((d) => songIt(d, l))];
-    },
-    i: 1,
-  });
-  const group = (L, f) => {
-    const m = new Map();
-    for (const d of L) {
-      const k = f(d);
-      m.has(k) ? m.get(k).push(d) : m.set(k, [d]);
-    }
-    return m;
-  };
-  const cats = (t, sub, L, f) => ({
-    t,
-    sub,
-    L: () => [
-      { h: 'Random', s: 'Any of the ' + L.length, go: () => pickSong(any(L), L) },
-      ...[...group(L, f)].map(([k, l]) => ({ h: k, s: l.length + ' songs', go: () => go(songs(k, t, () => l)) })),
-    ],
-  });
-  function wild() {
-    const p = [INC, TUNES, NOTES, FREE, FREE, FREE, ARCH, mine, EXTRA].filter((l) => l.length),
-      l = p.length ? any(p) : TUNES;
-    pickSong(any(l), l);
-  }
-  const MOREINFO =
-    'This web page may not fetch music from other sites. The downloaded game can: it streams a free library, The Mod Archive and Audius, and plays a songs folder next to it.';
-  const sources = () => ({
-    t: 'Choose the music',
-    sub: SOLO ? '' : GAMES[cur].name,
-    L: () => [
-      { h: 'Random song', s: 'From anywhere', go: wild, info: 'Picks one of all the songs that are ready to play here.' },
-      ...(recentL().length
-        ? [
-            {
-              h: 'Recently heard',
-              s: 'Find a song again, also a random one',
-              go: () => go(songs('Recently heard', 'The last one first', recentL)),
-            },
-          ]
-        : []),
-      ...(DISK && Object.keys(near).length
-        ? [
-            {
-              h: 'Open the songs folder',
-              s: [...INC, ...TUNES, ...NOTES].some((d) => d.file)
-                ? 'It is open'
-                : 'Pick the folder “songs” once, then no internet is needed',
-              go: () => $('dir').click(),
-            },
-          ]
-        : []),
-      ...(SOLO ? [] : [{ h: 'Built-in levels', s: 'Four tunes made for this game', go: () => go(levelsS()) }]),
-      {
-        h: 'Default songs',
-        s: INC.length + NOTES.length + TUNES.length + ' that come with the game',
-        go: () => go(defS()),
-        info: 'Recorded songs, MIDI songs and tracker songs, all public domain.',
-      },
-      ...(EXTRA.length
-        ? [
-            {
-              h: 'Songs folder',
-              s: EXTRA.length + ' of your own',
-              go: () => go(songs('Songs folder', 'Listed in songs.js', () => EXTRA)),
-              info: 'The songs you added to songs.js, next to the game.',
-            },
-          ]
-        : []),
-      {
-        h: 'Your music',
-        s: mine.length ? mine.length + ' added' : 'Files or a whole folder',
-        go: () => go(mineS()),
-        info: 'MP3, WAV, OGG, FLAC, MIDI and tracker files. You can also drop them anywhere on the page, even a whole folder.',
-      },
-      ...(NET
-        ? [
-            {
-              h: 'Free library',
-              s: FREE.length + ' public domain songs',
-              go: () => go(cats('Free library', 'Streamed from the web', FREE, (d) => d.c)),
-              info: 'Hand-checked songs with a clear beat, streamed as you pick them.',
-            },
-            {
-              h: 'The Mod Archive',
-              s: 'Demoscene classics',
-              go: () => go(archS()),
-              info: "The members' favourites from the biggest collection of tracker music, or a surprise out of the whole archive.",
-            },
-            {
-              h: 'Audius',
-              s: 'New music, by style or search',
-              go: () => go(audS()),
-              info: 'Independent artists share their music here. See what is trending, or search for an artist, song or mood.',
-            },
-          ]
-        : [
-            {
-              h: 'The Mod Archive',
-              s: ARCH.length + ' tracker classics, to download there',
-              go: () =>
-                go({
-                  t: 'The Mod Archive',
-                  sub: 'Opens their page. Download it, then drop it here',
-                  L: () =>
-                    ARCH.map((d) => ({
-                      h: d.t,
-                      s: d.a,
-                      go: () => {
-                        if (!window.open(d.link, '_blank', 'noopener'))
-                          toast('Download it at ' + d.link.replace('https://', '') + ', then drop the file on this page', 9000);
-                      },
-                    })),
-                }),
-              info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
-            },
-            { h: 'Stream from the web', s: 'In the downloaded game', go: () => toast(MOREINFO, 9000), info: MOREINFO },
-          ]),
-      ...(SOLO
-        ? [
-            {
-              h: 'Built-in tunes',
-              s: GAMES[cur].lv.length + ' tunes, played by the page itself',
-              go: () => go(levelsS()),
-              info: 'No download at all: the page plays these note by note.',
-            },
-          ]
-        : []),
-    ],
-  });
-  const defS = () => {
-    const all = [...INC, ...NOTES, ...TUNES];
-    return {
-      t: 'Default songs',
-      sub: SOLO ? '' : GAMES[cur].name,
-      i: 1,
-      L: () => [
-        { h: 'Random', s: 'Any of the ' + all.length, go: () => pickSong(any(all), all) },
-        ...(INC.length
-          ? [
-              {
-                h: 'Recorded songs',
-                s: INC.length + ' songs, synthwave and beats',
-                info: 'Ordinary recordings. The game finds the beat by listening.',
-                go: () => go(songs('Recorded songs', 'Default songs', () => INC)),
-              },
-            ]
-          : []),
-        {
-          h: 'MIDI songs',
-          s: NOTES.length + " songs, played by the page's own band",
-          info: 'The file holds the notes, and the game plays them on sampled instruments. Everything you press is checked against those notes.',
-          go: () => go(songs('MIDI songs', 'Default songs', () => NOTES)),
-        },
-        {
-          h: 'Tracker songs',
-          s: TUNES.length + ' songs, like on the Amiga',
-          info: 'The file holds the notes and the instruments. Everything you press is checked against those notes.',
-          go: () => go(songs('Tracker songs', 'Default songs', () => TUNES)),
-        },
-      ],
-    };
-  };
   const careerS = () => ({
     t: 'Career',
     i: Math.min(carN(), CAREER.length - 1),
@@ -9126,7 +9780,7 @@
             return `<h2>${esc(nm)}</h2><p>${esc(partOf(i))}</p>${c.nw.length ? `<p>New here: ${esc(c.nw.map((m) => MOVN[m]).join(' and '))}. You learn it before the song starts.</p>` : ''}${statBox(q, max(4, q.peak))}${car.done[i] ? `<p>${stars(car.done[i])} Best: ${car.pct[i]}%</p>` : lock ? '<p class="dim">Still locked</p>' : ''}`;
           },
         };
-      }).concat(speedL());
+      }).concat(slidersL({ lv: CAREER[Math.min(carN(), CAREER.length - 1)].lv }));
     },
   });
   const carPlay = (i) => {
@@ -9161,7 +9815,11 @@
       {
         h: 'Random',
         s: 'Any of these ' + GAMES[cur].lv.length,
-        go: () => pickLv(Math.floor(Math.random() * GAMES[cur].lv.length)),
+        v: '▶',
+        roll: () => Math.floor(Math.random() * GAMES[cur].lv.length),
+        go() {
+          pickLv(this.lv);
+        },
       },
       ...GAMES[cur].lv.map((l, i) => ({
         lv: i,
@@ -9173,106 +9831,6 @@
       ...(SOLO ? [] : [{ h: 'Practice', s: 'Learn the moves', go: () => play(GAMES[cur].free ? 0 : 3, 'prac') }]),
     ],
   });
-  const mineS = () => ({
-    t: 'Your music',
-    sub: 'Stays on this device',
-    mine: 1,
-    L: () => [
-      { h: 'Add songs', s: 'Pick one or more files', go: () => $('file').click() },
-      { h: 'Add a folder', s: 'Everything playable in it', go: () => $('dir').click() },
-      ...(mine.length ? [{ h: 'Random', s: 'Any of yours', go: () => pickSong(any(mine), mine) }] : []),
-      ...mine.map((d) => songIt(d, mine)),
-    ],
-  });
-  const archS = () => ({
-    t: 'The Mod Archive',
-    sub: 'Tracker music since the Amiga',
-    L: () => [
-      {
-        h: 'Surprise me',
-        s: 'Any tune out of the archive',
-        go: () => {
-          const d = surprise();
-          pickSong(d, [d]);
-          loadSong(d);
-        },
-      },
-      {
-        h: "Members' favourites",
-        s: ARCH.length + ' classics',
-        go: () => go(songs('Favourites', 'The Mod Archive', () => ARCH)),
-      },
-    ],
-  });
-  const audS = () => ({
-    t: 'Audius',
-    sub: 'Music by independent artists',
-    find: 1,
-    L: () => [
-      {
-        h: 'Search',
-        s: 'Type an artist, song or mood',
-        go: () => {
-          $('q').focus();
-          $('q').select();
-        },
-      },
-      {
-        h: 'Random style',
-        s: 'Trending in one of ' + GENRES.length,
-        go: () => {
-          const g = any(GENRES);
-          go(audL(g, '', g));
-        },
-      },
-      { h: 'Trending now', s: 'In every style', go: () => go(audL('Trending now', '', '')) },
-      ...GENRES.map((g) => ({ h: g, s: 'Trending this month', go: () => go(audL(g, '', g)) })),
-    ],
-  });
-  function audL(t, q, g) {
-    const a = { L: [], n: 0, busy: 0, err: 0, end: 0 },
-      s = {
-        t,
-        sub: 'Audius',
-        i: 0,
-        L: () => [
-          ...(a.L.length ? [{ h: 'Random', s: 'One of these', go: () => pickSong(any(a.L), a.L) }] : []),
-          ...a.L.map((d) => songIt(d, a.L)),
-          a.busy
-            ? { h: 'Looking…', s: 'Asking Audius', go() {}, act: 1 }
-            : a.err
-              ? { h: 'Try again', s: 'Audius did not answer. Are you online?', go: get }
-              : a.end
-                ? { h: a.L.length ? 'That is all' : 'Nothing found', s: 'Go back', go: leave, act: 1 }
-                : { h: 'More', s: 'The next songs', go: get },
-        ],
-      };
-    async function get() {
-      if (a.busy) return;
-      a.busy = 1;
-      a.err = 0;
-      const first = !a.L.length;
-      if (shown === s || nav.includes(s)) top1() === nav.find((x) => x.t === t && x.aud === a) && draw();
-      try {
-        const r = await audius(q, g, a.n);
-        a.n = r.next;
-        a.end = r.end;
-        const have = new Set(a.L.map((d) => d.key));
-        a.L.push(...r.L.filter((d) => !have.has(d.key)));
-      } catch {
-        a.err = 1;
-      }
-      a.busy = 0;
-      const n = top1();
-      if (n.aud === a && mode === 'levels') {
-        if (first && a.L.length) n.i = 1;
-        draw();
-      }
-    }
-    s.aud = a;
-    setTimeout(get);
-    return s;
-  }
   /* settings, in three short lists. Each can go back to how it came, after a question. Songs, scores and the career are never touched */
   const RESETS = {
     ctl: ['the controls', 'You may have to set up your mat again', ['off']],
@@ -9426,13 +9984,7 @@
             })),
           ],
   });
-  const speedS = () => ({
-      t: 'Song speed',
-      sub: '100% is normal. The music keeps its pitch',
-      vol: 'rate',
-      L: () => [{ h: 'Back', go: leave }],
-    }),
-    speedL = () => ({ h: 'Song speed', s: 'Slower or faster', v: (opt.rate || 100) + '%', go: () => go(speedS()) });
+
   const volS = () => ({ t: 'Volume', sub: 'Looks and sounds', vol: 'vol', L: () => [{ h: 'Back', go: leave }] });
   function setVol(d, abs1) {
     opt.vol = clamp(abs1 ?? (opt.vol ?? 100) + d, 0, 100);
@@ -9443,7 +9995,28 @@
     if (!top1()?.vol) toast('Volume ' + opt.vol + '%', 1200);
   }
   /* one slider for the volume, the song speed and the number of steps */
+  const auto = (k, lo, x) => ({
+    get: () => opt[k] || lo,
+    set: (v) => {
+      opt[k] = v > lo ? v : 0;
+      save1();
+      follow();
+    },
+    f: (v) => (v > lo ? v + '%' : 'Auto'),
+    lo,
+    ...x,
+  });
+  /* a slider moved: the scene behind it follows */
+  function follow() {
+    if (run && run.g === ribbon && mode === 'levels') {
+      const p = runPx();
+      run.s.px = p || run.s.apx || run.s.px;
+    }
+  }
+  let slT;
   const SLD = {
+    spd: auto('spd', 50, { hi: 240, st: 10, n: 'Run speed', up: 'faster', dn: 'slower' }),
+    zoom: auto('zoom', 45, { hi: 100, st: 5, n: 'Zoom', up: 'closer', dn: 'further' }),
     vol: {
       lo: 0,
       hi: 100,
@@ -9464,6 +10037,10 @@
       set: (v) => {
         opt.rate = v;
         save1();
+        clearTimeout(slT);
+        slT = setTimeout(() => {
+          if (mode === 'levels' && top1()?.vol === 'rate') preview();
+        }, 140);
       },
       f: (v) => v + '%',
       up: 'faster',
@@ -9555,13 +10132,8 @@
       ),
       ...(SOLO
         ? [
-            val('Dog speed', opt.spd ? 'How fast the dog walks' : 'Follows the song', SPN[opt.spd], cyc('spd', 5)),
-            val(
-              'Zoom',
-              opt.zoom ? 'How much of the road you see' : 'Further away in fast songs, so you see more',
-              FARN[opt.zoom || 0],
-              cyc('zoom', 5),
-            ),
+            runL({ lv: 1 }),
+            zoomL({ lv: 1 }),
             val(
               'Space between notes',
               opt.gap ? 'At least ' + GAP[opt.gap] + ' seconds' : 'Set by the difficulty',
@@ -9587,7 +10159,7 @@
         opt.foot ? FTN[opt.foot - 1] : 'Auto',
         cyc('foot', 4),
       ),
-      speedL(),
+      speedL({ lv: 1 }),
       val(
         'Timing',
         (([a, b, c]) => `Perfect ${a}, Great ${b}, Good ${c} ms`)(win().map((v) => Math.round(v * 1000))),
@@ -9720,7 +10292,7 @@
     3: 'That tune is too short to play.',
     4: 'That song did not arrive. Check the internet connection, or pick another one.',
     5: 'That file is too big.',
-    6: 'A page that was opened with a double click may not read this file by itself. Pick “Open the songs folder” first.',
+    6: 'A page that was opened with a double click may not read this file by itself. Pick “Add your own songs” first, and there the folder “songs”.',
   };
   async function loadSong(d, again) {
     // fetch and decode here, everything heavy in the worker, then preview it
@@ -9832,6 +10404,7 @@
     if (!l.length) return toast('No music in there. MP3, WAV, OGG, FLAC, MIDI and tracker files work.', 5000);
     let one,
       home1 = 0;
+    const tops = new Set();
     for (const f of l) {
       const k = [...INC, ...NOTES, ...TUNES, ...EXTRA].find((x) => x.folder === f.name);
       if (k) {
@@ -9840,16 +10413,29 @@
         home1++;
         continue;
       }
-      const d = { key: 'own-' + f.name, t: f.name.replace(/\.[^.]+$/, '').slice(0, 60), a: 'Your music', file: f },
+      const dir = (f.webkitRelativePath || f.rel || '').split('/').slice(0, -1),
+        pa = dir.join('/');
+      let key = 'own-' + f.name;
+      const m0 = mine.find((m) => m.key === key);
+      if (m0 && dirOf(m0).join('/') !== pa) key = 'own-' + pa + '/' + f.name;
+      const d = {
+          key,
+          t: f.name.replace(/\.[^.]+$/, '').slice(0, 60),
+          a: dir[dir.length - 1] || 'Your music',
+          c: pa,
+          dir,
+          file: f,
+        },
         i = mine.findIndex((m) => m.key === d.key);
       i < 0 ? mine.push(d) : (mine[i] = d);
       delete found[d.key];
       delete bytes[d.key];
       if (trk?.sid === d.key) trk = null;
+      tops.add(dir[0] || '');
       one = d;
     }
     if (home1 && !one) {
-      toast(home1 + ' songs are ready now');
+      toast(home1 + ' default songs are ready now');
       return mode === 'levels' ? draw() : 0;
     }
     if (lab) return labSong(one);
@@ -9860,6 +10446,7 @@
     if (top1().home) go(sources());
     if (top1().t === 'Pick a game') go(sources());
     go(mineS());
+    if (tops.size === 1 && ![...tops].includes('') && l.length > 1) go(mineS([...tops]));
     if (l.length === 1) pickSong(one, mine);
     else toast(l.length + ' songs added');
   }
@@ -9869,7 +10456,12 @@
     if (f.length) addSongs(f);
   };
   const walk = async (e) => {
-    if (e.isFile) return [await new Promise((r, j) => e.file(r, j)).catch(() => null)].filter(Boolean);
+    if (e.isFile) {
+      const f = await new Promise((r, j) => e.file(r, j)).catch(() => null);
+      if (!f) return [];
+      f.rel = e.fullPath.replace(/^\//, '');
+      return [f];
+    }
     const rd = e.createReader(),
       o = [];
     for (;;) {
@@ -9906,7 +10498,11 @@
   /* does the preview still show the steps that would be played? */
   const stale = (r) => {
     const f = curDf();
-    return r.df !== f || (f > 3 && r.oid !== JSON.stringify(f === 5 ? drillR(drillOf()) : ownOf(ownKey(r.song, r.lv))));
+    return (
+      r.df !== f ||
+      (!r.song && r.car === undefined && !r.title && r.rate !== rateNow()) ||
+      (f > 3 && r.oid !== JSON.stringify(f === 5 ? drillR(drillOf()) : ownOf(ownKey(r.song, r.lv))))
+    );
   };
   function preview() {
     const g = GAMES[cur],
@@ -9915,7 +10511,8 @@
       cr = curIt()?.car,
       lv = s.lv ?? curIt()?.lv,
       live = ac && ac.state === 'running',
-      t = d && trk?.sid === d.key ? trk : null,
+      T0 = d && trk?.sid === d.key ? trk : null,
+      t = T0 && (s.hard || s.vol || s.ow) ? atSpeed(T0) : T0,
       E = d && ear?.key === d.key ? ear : null,
       ok = live && (t || lv !== undefined);
     clearTimeout(later);
@@ -9950,7 +10547,7 @@
         n.step = o.step;
         n.src = o.src;
         n.mh = o.mh;
-        n.s = { ...o.s, px: n.s.px };
+        n.s = { ...o.s, px: n.s.px, apx: n.s.apx };
         n.sb = o.sb;
         n.notes = [...o.notes.filter((x) => x.b < b), ...n.notes.filter((x) => x.b >= b)];
         n.ci = n.cues.length;
@@ -9977,8 +10574,14 @@
       coff = null;
       frozen = ac.currentTime;
       let from = run.main + (t ? 32 : 0);
+      const w0 =
+        o?.kind === 'prev' && !o.title && (t ? o.song && (o.song.src0 || o.song) === T0 : !o.song && o.lv === run.lv)
+          ? beat(o)
+          : 0;
+      if (w0 > from - 32) from = Math.ceil(w0);
+      if (t) slowUp(t.src0 ? t : null);
       run.t0 = ac.currentTime + 0.12 - tOf(run, from);
-      if (t && E) {
+      if (t && E && !w0 && !t.src0) {
         run.t0 = E.t0 - run.main * run.spb + t.bt[0];
         from = max(0, Math.ceil(bOf(run, ac.currentTime + 0.05 - run.t0) * 4) / 4);
       }
@@ -10019,7 +10622,7 @@
       toast('Getting the song ready at ' + opt.rate + '%…', 0);
       const j = job;
       await new Promise((q) => setTimeout(q, 30));
-      song.buf = await stretch(song.src0.buf, song.rate);
+      await ready(song);
       toast('');
       if (j !== job) return;
     }
@@ -10642,14 +11245,19 @@
     const tg = e.target;
     if (lab && labKey(e)) return;
     if (tg.id === 'q') {
-      if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      const c = e.code;
+      if (c === 'Enter' || c === 'NumpadEnter') {
         e.preventDefault();
-        const q = tg.value.trim().slice(0, 80);
+        const q = tg.value.trim().slice(0, 80),
+          s = top1();
         tg.blur();
-        if (q) go(audL('“' + q + '”', q, ''));
-      } else if (e.code === 'Escape' || e.code === 'ArrowDown') {
+        if (q) s.run?.(q);
+        else draw();
+      } else if (['Escape', 'ArrowDown', 'ArrowUp'].includes(c) || (c === 'ArrowLeft' && !tg.value)) {
         e.preventDefault();
         tg.blur();
+        if (c === 'ArrowLeft') leave();
+        else draw();
       }
       return;
     }
@@ -10737,6 +11345,7 @@
       slid = 1;
     }
   });
+  $('q').addEventListener('input', (e) => top1()?.type?.(e.target.value));
   $('win').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || slid) return;
@@ -10751,6 +11360,7 @@
     }
     const s = top1(),
       i = +b.dataset.i;
+    if (s.X[i]?.lab) return;
     if (s.i !== i) {
       s.i = i;
       if (s.pick) s.pick(i);
