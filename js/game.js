@@ -691,6 +691,7 @@
     cam: 1,
     song: 1,
     opn: 0,
+    vol: 100,
     fail: 0,
     calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
     off: 0,
@@ -734,6 +735,8 @@
     }
     if (ac.state !== 'running' && !paused) ac.resume().catch(() => {});
   }
+  let finG;
+  const volG = () => ((opt.vol ?? 100) / 100) ** 1.8;
   function wire() {
     out = ac.createGain();
     out.gain.value = 0.8;
@@ -742,8 +745,8 @@
     k.ratio.value = 4;
     k.attack.value = 0.004;
     k.release.value = 0.16;
-    const fin = ac.createGain();
-    fin.gain.value = 0.82;
+    const fin = (finG = ac.createGain());
+    fin.gain.value = 0.82 * volG();
     out.connect(k);
     k.connect(fin);
     fin.connect(ac.destination);
@@ -2385,17 +2388,13 @@
       ARW[d],
     );
   }
-  const foot = (x, y, s, f, m = 1) =>
-    at(
-      x,
-      y,
-      () => {
-        el(0, -s * 0.35, s * 0.42, s * 0.55, f, 0.12);
-        el(-s * 0.05, s * 0.6, s * 0.3, s * 0.32, f);
-      },
-      0,
-      m,
-    );
+  const foot = (x, y, s, f) =>
+    [
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 0],
+    ].forEach(([i, j], d) => arrow(x + i * s * 0.52, y + j * s * 0.52, s * 0.34, d, f)); // the four arrows as a sign
   function glyph(x, y, n, s = 26) {
     if (n.no) {
       el(x, y, s * 0.8, s * 0.8, '#6b5a63');
@@ -5616,7 +5615,7 @@
   }
   function titleHud(r) {
     if (titleMusic() || opt.song === 0 || !top1()?.home) return;
-    const s = 'Step on any arrow for the music';
+    const s = 'Press any arrow for the music';
     C.font = '600 27px Outfit,sans-serif';
     const w = C.measureText(s).width + 52,
       y = Y1 - 84;
@@ -5866,6 +5865,8 @@
     mode = 'levels';
     panel(1);
     accent();
+    $('win').classList.toggle('v', !!s.vol);
+    if (s.vol) showVol();
     $('ttl').textContent = s.t;
     $('sub').textContent = s.sub || '';
     const q = $('q');
@@ -5935,6 +5936,8 @@
   /* the marker goes first. The card and the music follow a moment later, when the cursor rests */
   function move(v) {
     const s = top1();
+    if (ask) return;
+    if (s.vol) return setVol(-5 * Math.sign(v));
     s.i = wrap(s.i + v, s.X.length);
     ui(0);
     if (s.pick) s.pick(s.i);
@@ -5985,7 +5988,7 @@
     nav.push({
       i: 0,
       t: SOLO ? 'Scribble dog' : 'Four arrow arcade',
-      sub: SOLO ? 'Walk a doodle through a notebook, to any song' : 'Seven rhythm games for a dance pad',
+      sub: SOLO ? 'Take a doodled dog through a notebook, to any song' : 'Seven rhythm games for a dance pad',
       home: 1,
       L: () => [
         { h: 'Start', s: SOLO ? 'Pick a song and walk' : 'Pick a game', go: () => go(SOLO ? sources() : games()) },
@@ -6039,7 +6042,7 @@
           save1();
         }
       },
-      L: () => [...diffs(() => start(d), d.key, d), { h: 'Tap the beat', s: 'If the steps feel off', go: startTap }],
+      L: () => [...diffs(() => start(d), d.key, d), { h: 'Tap the beat', s: 'If the timing feels off', go: startTap }],
     });
   }
   function pickLv(i) {
@@ -6067,7 +6070,7 @@
     const s = stOf(opt.diff, lv, d);
     if (!s) return '';
     const top = max(4, ...DN.map((_, i) => stOf(i, lv, d).peak));
-    return `<dl><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Length</dt><dd>${mmss(d?.len || s.secs)}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the steps land on a note in the file</p>` : ''}`;
+    return `<dl><div><dt>Presses</dt><dd>${s.presses}</dd></div><div><dt>Length</dt><dd>${mmss(d?.len || s.secs)}</dd></div><div><dt>Most in a second</dt><dd>${s.peak}</dd></div><div><dt>Average</dt><dd>${s.avg.toFixed(1)}</dd></div></dl>${statGraph(s, top)}${s.real !== null ? `<p class="dim">${Math.floor(s.real * 100)}% of the presses land on a note in the file</p>` : ''}`;
   }
   const diffs = (f, k, d) =>
     DN.map((n, i) => {
@@ -6076,7 +6079,7 @@
         h: n,
         s: q
           ? `${q.presses} presses, up to ${q.peak} a second`
-          : ['Fewer steps, wide timing', 'More steps', 'Busy, strict timing', 'Every note it can find'][i],
+          : ['Fewer presses, wide timing', 'More presses', 'Busy, strict timing', 'Every note it can find'][i],
         v: score(GAMES[cur], k, i) || '▶',
         go: f,
       };
@@ -6203,13 +6206,13 @@
         {
           h: 'MIDI songs',
           s: NOTES.length + " songs, played by the page's own band",
-          info: 'The file holds the notes, and the game plays them on sampled instruments. Every step is checked against those notes.',
+          info: 'The file holds the notes, and the game plays them on sampled instruments. Everything you press is checked against those notes.',
           go: () => go(songs('MIDI songs', 'Default songs', () => NOTES)),
         },
         {
           h: 'Tracker songs',
           s: TUNES.length + ' songs, like on the Amiga',
-          info: 'The file holds the notes and the instruments. Every step is checked against those notes.',
+          info: 'The file holds the notes and the instruments. Everything you press is checked against those notes.',
           go: () => go(songs('Tracker songs', 'Default songs', () => TUNES)),
         },
       ],
@@ -6373,38 +6376,98 @@
   const settingsS = () => ({
     t: 'Settings',
     L: () => [
-      { h: 'Controls', s: 'Map the pad, fix the timing', go: () => go(ctlS()) },
+      { h: 'Controls', s: 'Buttons, timing', go: () => go(ctlS()) },
       { h: 'Rules', s: 'Failing, speed, spacing', go: () => go(ruleS()) },
-      { h: 'Looks and sounds', s: 'Effects, step sounds, full screen', go: () => go(lookS()) },
+      { h: 'Looks and sounds', s: 'Camera, effects, sounds of the presses, full screen', go: () => go(lookS()) },
     ],
   });
   const ctlS = () => ({
     t: 'Controls',
     sub: 'Settings',
     card: () =>
-      `<h2>Panels</h2><p>${esc(bindText())}</p>${gpBlocked ? '<p>This page may not read gamepads here. Set your mat to its keyboard profile, or use the downloaded game.</p>' : ''}`,
+      gpBlocked
+        ? '<h2>Controllers</h2><p>This page may not read controllers here. Set yours to its keyboard mode, or use the downloaded game.</p>'
+        : '',
     L: () => [
-      { h: 'Map my pad', s: 'Step on each panel once', go: startMap },
-      { h: 'Calibrate the timing', s: 'Step along to a beat', go: startCal },
-      { h: 'Timing by hand', s: 'Shift it in small steps', v: opt.off + ' ms', go: () => go(offS()) },
-      val('Two-foot jumps', opt.jump ? 'Jumps need both feet' : 'One step is enough', on(opt.jump), flip('jump')),
-      ...(Object.keys(bind).length
-        ? [
-            {
-              h: 'Forget the mapping',
-              s: 'Back to the standard keys',
-              act: 1,
-              go: () => {
-                bind = {};
-                save('bind', bind);
-                draw();
-                toast('Standard keys are back');
-              },
-            },
-          ]
-        : []),
+      { h: 'Buttons', s: 'See and change every button', go: () => go(keysS()) },
+      { h: 'Set up the arrows quickly', s: 'Press the four arrows one after another', go: startMap },
+      { h: 'Calibrate the timing', s: 'Press along with a beat', go: startCal },
+      { h: 'Timing by hand', s: 'Shift it bit by bit', v: opt.off + ' ms', go: () => go(offS()) },
     ],
   });
+  const keysS = () => ({
+    t: 'Buttons',
+    sub: 'Controls',
+    card: () => {
+      const a = ACTS[top1().i];
+      return a
+        ? `<h2>${esc(a[1])}</h2><p>${
+            of(a[0])
+              .map((k) => esc(keyN(k)))
+              .join('<br>') || 'No button yet'
+          }</p>`
+        : '<h2>Standard buttons</h2><p>Undo all changes.</p>';
+    },
+    L: () => [
+      ...ACTS.map(([a, n]) => ({ h: n, s: of(a).map(keyN).join(', ') || 'No button yet', go: () => go(keyS(a)) })),
+      {
+        h: 'Standard buttons',
+        s: 'Undo all changes',
+        act: 1,
+        go: () => {
+          keys = { ...DEF };
+          saveKeys();
+          ui(1);
+          draw();
+          toast('The standard buttons are back');
+        },
+      },
+    ],
+  });
+  const keyS = (a) => ({
+    t: ACTN[a],
+    sub: 'Buttons',
+    card: () =>
+      ask
+        ? `<h2>${esc(ACTN[a])}</h2><p>Press the button you want on your keyboard, controller or mat. Esc changes nothing.</p>`
+        : '',
+    L: () =>
+      ask
+        ? [{ h: 'Waiting for a button', s: 'Esc to stop', act: 1, go: () => {} }]
+        : [
+            { h: 'Add a button', s: 'Next to the ones below', act: 1, go: () => listen(a) },
+            { h: 'Use one button only', s: 'Replaces the ones below', act: 1, go: () => listen(a, 1) },
+            ...of(a).map((k) => ({
+              h: keyN(k),
+              s: 'Remove',
+              v: '✕',
+              go: () => {
+                if (k === 'Escape') return toast('Esc always goes back, so you can never get stuck');
+                if ('UDLR'.includes(a) && of(a).length === 1)
+                  return toast('This is the only button for ' + ACTN[a] + '. Add another one first.');
+                delete keys[k];
+                saveKeys();
+                ui(1);
+                draw();
+              },
+            })),
+          ],
+  });
+  const volS = () => ({ t: 'Volume', sub: 'Looks and sounds', vol: 1, L: () => [{ h: 'Back', go: leave }] });
+  function setVol(d, abs1) {
+    opt.vol = clamp(abs1 ?? (opt.vol ?? 100) + d, 0, 100);
+    save1();
+    if (ac) finG.gain.setTargetAtTime(0.82 * volG(), ac.currentTime, 0.02);
+    showVol();
+    ui(0);
+    if (!top1()?.vol) toast('Volume ' + opt.vol + '%', 1200);
+  }
+  function showVol() {
+    const v = opt.vol ?? 100;
+    $('vfill').style.height = v + '%';
+    $('vnum').textContent = v + '%';
+    $('vbar').setAttribute('aria-valuenow', v);
+  }
   const nud = (v) => () => {
     opt.off = clamp(opt.off + v, -150, 250);
     save1();
@@ -6446,12 +6509,22 @@
         ? [
             val('Dog speed', opt.spd ? 'How fast the dog walks' : 'Follows the song', SPN[opt.spd], cyc('spd', 5)),
             val(
-              'Space between steps',
+              'Space between notes',
               opt.gap ? 'At least ' + GAP[opt.gap] + ' seconds' : 'Set by the difficulty',
               GPN[opt.gap],
               cyc('gap', 5),
             ),
             val('Doubles', opt.dbl ? 'Sometimes both arrows at once' : 'One arrow at a time', on(opt.dbl), cyc('dbl', 2)),
+            ...(opt.dbl
+              ? [
+                  val(
+                    'Pressing doubles',
+                    opt.jump ? 'You have to press both arrows' : 'One of the two is enough',
+                    opt.jump ? 'Both' : 'One',
+                    flip('jump'),
+                  ),
+                ]
+              : []),
           ]
         : []),
       val(
@@ -6491,24 +6564,14 @@
         if (run?.title) run.title = 0;
         preview();
       }),
-      val('Step sounds', 'What you hear on every step', SFXN[opt.sfx || 0], () => {
+      { h: 'Volume', s: 'Music and sounds together', v: (opt.vol ?? 100) + '%', go: () => go(volS()) },
+      val('Press sounds', 'What you hear on every press', SFXN[opt.sfx || 0], () => {
         cyc('sfx', 4)();
         demoSfx();
       }),
       { h: 'Full screen', s: 'Or press F', act: 1, go: () => act('full') },
     ],
   });
-  const bindText = () => {
-    const inv = {};
-    for (const k in bind) (inv[bind[k]] ||= []).push(k);
-    return Object.keys(bind).length
-      ? Object.keys(NAMES)
-          .filter((a) => inv[a])
-          .map((a) => NAMES[a] + ': ' + inv[a].map((k) => k.replace(/^Key|^Digit/, '')).join(', '))
-          .join('. ')
-      : 'Standard keys: arrows, W A S D, I J K L or the number pad. If your mat does nothing, choose Map my pad.';
-  };
-  const NAMES = { L: '◀', D: '▼', U: '▲', R: '▶', back: 'Back', start: 'Start', prev: 'Previous', next: 'Next' };
   const settings = () => draw(),
     levels = () => draw(),
     menu = () => home();
@@ -6904,8 +6967,8 @@
       if (e.length >= 6) {
         tl =
           abs(md) < 15
-            ? 'Your steps sit right on the beat.'
-            : `Your steps land about ${abs(md)} ms ${md > 0 ? 'late' : 'early'}. If they felt on time, shift the timing.`;
+            ? 'You are right on the beat.'
+            : `You press about ${abs(md)} ms ${md > 0 ? 'late' : 'early'}. If they felt on time, shift the timing.`;
         if (abs(md) >= 15) shift = md;
       }
     }
@@ -7067,11 +7130,11 @@
       trk = { ...trk, ...n };
       if (mode === 'levels') draw();
     }
-    toast(n ? `Got it: ${Math.round(n.bpm)} beats a minute` : 'That did not work, try again with steady steps', 5000);
+    toast(n ? `Got it: ${Math.round(n.bpm)} beats a minute` : 'That did not work, try again and press steadily', 5000);
   }
   function drawTap() {
     sky('#3a2c34', '#1b1418');
-    txt('Step on every beat you hear', 640, 110, 46, '#fff');
+    txt('Press on every beat you hear', 640, 110, 46, '#fff');
     txt('Any arrow. ' + (16 - tap.t.length) + ' to go.', 640, 170, 28, '#d3c6cc', 'center', 'Outfit,sans-serif');
     const p = clamp(1 - (clock() - lat() - tap.t0 + tap.o - (tap.t[tap.t.length - 1] ?? -9)) * 3);
     el(640, 400, 130 + p * 30, 130 + p * 30, '#ffd23f');
@@ -7083,14 +7146,12 @@
   let wiz = null,
     calb = null;
   const WZ = [
-    ['L', 'Step on ◀ left'],
-    ['D', 'Step on ▼ down'],
-    ['U', 'Step on ▲ up'],
-    ['R', 'Step on ▶ right'],
-    ['back', 'Corner or button for Back'],
-    ['start', 'Corner or button for Start'],
-    ['prev', 'Corner or button for Previous game'],
-    ['next', 'Corner or button for Next game'],
+    ['L', 'Press ◀ left'],
+    ['D', 'Press ▼ down'],
+    ['U', 'Press ▲ up'],
+    ['R', 'Press ▶ right'],
+    ['back', 'A button for Back'],
+    ['start', 'A button for Start'],
   ];
   function stageOnly() {
     panel(0);
@@ -7098,6 +7159,7 @@
     document.activeElement?.blur();
   }
   function startMap() {
+    toast('');
     wiz = { i: 0, m: {} };
     mode = 'wiz';
     stageOnly();
@@ -7117,11 +7179,12 @@
     if (++wiz.i >= WZ.length) endMap();
   }
   function endMap() {
-    bind = wiz.m;
-    save('bind', bind);
+    for (const k in wiz.m) delete keys[k];
+    Object.assign(keys, wiz.m);
+    saveKeys();
     wiz = null;
     settings();
-    toast('Pad mapped. The keyboard still works too.');
+    toast('Done. You can change every button one by one in the list.');
   }
   async function startCal() {
     audio();
@@ -7156,14 +7219,14 @@
     }
     settings();
     toast(
-      e.length >= 6 ? `Timing offset set to ${opt.off} ms` : 'Not enough steps to measure. Try again and step on every beat.',
+      e.length >= 6 ? `Timing offset set to ${opt.off} ms` : 'Not enough presses to measure. Try again and press on every beat.',
     );
   }
   function drawWiz() {
     sky('#3a2c34', '#1b1418');
     txt(WZ[wiz.i][1], 640, 110, 46, '#fff');
     txt(
-      wiz.i < 4 ? 'Press each panel once. Nothing is held.' : 'Optional. Step on any arrow to finish.',
+      wiz.i < 4 ? 'Press each one once.' : 'Optional. Press any arrow to finish.',
       640,
       170,
       28,
@@ -7177,8 +7240,8 @@
     const t = (clock() - lat() - calb.t0) / 0.6,
       p = 1 - (((t % 1) + 1) % 1);
     sky('#3a2c34', '#1b1418');
-    txt(t < 3.5 ? 'Listen first' : 'Step on every beat', 640, 110, 46, '#fff');
-    txt('Any arrow. ' + calb.e.length + ' steps measured.', 640, 170, 28, '#d3c6cc', 'center', 'Outfit,sans-serif');
+    txt(t < 3.5 ? 'Listen first' : 'Press on every beat', 640, 110, 46, '#fff');
+    txt('Any arrow. ' + calb.e.length + ' presses measured.', 640, 170, 28, '#d3c6cc', 'center', 'Outfit,sans-serif');
     el(640, 420, 130 + p * 40, 130 + p * 40, '#ffd23f');
     foot(640, 420, 100, INK);
     if (t > 20) endCal();
@@ -7215,19 +7278,113 @@
     KeyH: 'guide',
     KeyF: 'full',
     KeyM: 'set',
+    Minus: 'vdn',
+    NumpadSubtract: 'vdn',
+    Equal: 'vup',
+    NumpadAdd: 'vup',
     b14: 'L',
     b13: 'D',
     b12: 'U',
     b15: 'R',
   };
+  /* every button of every action. It starts with the standard keys, and what the player changes is kept */
+  const ACTS = [
+      ['U', '▲ Up'],
+      ['D', '▼ Down'],
+      ['L', '◀ Left'],
+      ['R', '▶ Right'],
+      ['start', 'Start'],
+      ['back', 'Back'],
+      ['pause', 'Pause'],
+      ['next', 'Next song'],
+      ['prev', 'Previous song'],
+      ['vup', 'Louder'],
+      ['vdn', 'Quieter'],
+      ['guide', 'Show or hide the arrows'],
+      ['full', 'Full screen'],
+      ['set', 'Open the controls'],
+    ],
+    ACTN = Object.fromEntries(ACTS);
+  let keys = load('keys', null) || { ...DEF, ...load('bind', {}) },
+    ask = null;
+  const saveKeys = () => save('keys', keys),
+    of = (a) => Object.keys(keys).filter((k) => keys[k] === a);
+  const keyN = (k) =>
+    /^b\d+$/.test(k)
+      ? 'Pad button ' + (+k.slice(1) + 1)
+      : /^a\d/.test(k)
+        ? 'Pad stick ' + (+k.match(/\d+/)[0] + 1) + k.slice(-1).replace('-', '−')
+        : /^h\d/.test(k)
+          ? 'Pad hat ' + k.slice(1)
+          : {
+              ArrowLeft: 'Arrow left',
+              ArrowRight: 'Arrow right',
+              ArrowUp: 'Arrow up',
+              ArrowDown: 'Arrow down',
+              Escape: 'Esc',
+              BracketLeft: '[',
+              BracketRight: ']',
+              Minus: '−',
+              Equal: '=',
+            }[k] ||
+            k
+              .replace(/^Key|^Digit/, '')
+              .replace('Numpad', 'Numpad ')
+              .replace(/([a-z])([A-Z])/g, '$1 $2');
+  const lone = (k, a) => {
+    const o = keys[k];
+    return o && o !== a && 'UDLR'.includes(o) && of(o).length === 1 ? o : null;
+  }; // the menus need all four arrows
+  function hear(id) {
+    const q = ask;
+    if (now() < q.t + 0.25) return;
+    if (id === 'Escape') {
+      ask = null;
+      clearTimeout(q.to);
+      toast('Nothing changed');
+      return draw();
+    }
+    const o = lone(id, q.a);
+    if (o) {
+      toast(`${keyN(id)} is the only button for ${ACTN[o]}. Give that one another button first.`, 5000);
+      return;
+    }
+    ask = null;
+    clearTimeout(q.to);
+    if (q.only) for (const k of of(q.a)) if (k !== id) delete keys[k];
+    const was = keys[id];
+    keys[id] = q.a;
+    saveKeys();
+    toast(keyN(id) + ' is now ' + ACTN[q.a] + (was && was !== q.a ? `, and no longer ${ACTN[was]}` : ''));
+    draw();
+  }
+  function listen(a, only) {
+    ask = {
+      a,
+      only,
+      t: now(),
+      to: setTimeout(() => {
+        ask = null;
+        toast('Nothing changed');
+        draw();
+      }, 9000),
+    };
+    draw();
+    toast('Press the button for ' + ACTN[a] + ' now', 0);
+  }
   function feed(id) {
+    if (ask) {
+      hear(id);
+      return true;
+    }
     if (mode === 'wiz') {
       wizIn(id);
       return true;
     }
-    const a = bind[id] || DEF[id];
+    const a = keys[id];
     if (!a) {
-      if (!/^(F\d|Shift|Control|Alt|Meta|Tab|Caps)/.test(id)) toast('That button is not mapped yet. Press M for pad setup.');
+      if (!/^(F\d|Shift|Control|Alt|Meta|Tab|Caps)/.test(id))
+        toast(keyN(id) + ' does nothing yet. You can give it a job in Settings, Controls, Buttons.');
       return false;
     }
     act(a);
@@ -7254,6 +7411,7 @@
       return;
     }
     if (a === 'pause') return togglePause(!paused);
+    if (a === 'vup' || a === 'vdn') return setVol(a === 'vup' ? 5 : -5);
     const d = DIR[a],
       dir = a in DIR,
       sw = a === 'next' ? 1 : a === 'prev' ? -1 : 0;
@@ -7305,10 +7463,11 @@
       }
       return;
     }
-    const a = bind[e.code] || DEF[e.code];
+    const a = keys[e.code];
     if (e.repeat) {
-      if (a) e.preventDefault();
-      if (mode === 'levels' && (a === 'U' || a === 'D')) act(a);
+      if (a || ask) e.preventDefault();
+      if (ask) return;
+      if ((mode === 'levels' && (a === 'U' || a === 'D')) || a === 'vup' || a === 'vdn') act(a);
       return;
     }
     if (tg.tagName === 'A' && (e.code === 'Enter' || e.code === 'Space')) return;
@@ -7394,6 +7553,12 @@
     audio();
     woke = 1;
     b.blur();
+    if (ask) {
+      clearTimeout(ask.to);
+      ask = null;
+      toast('Nothing changed');
+      return draw();
+    }
     const s = top1(),
       i = +b.dataset.i;
     if (s.i !== i) {
@@ -7403,6 +7568,23 @@
     }
     enter();
   });
+  {
+    const vb = $('vbar'),
+      set = (e) => {
+        const q = vb.getBoundingClientRect();
+        setVol(0, Math.round((1 - (e.clientY - q.top) / q.height) * 20) * 5);
+      };
+    vb.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      audio();
+      vb.setPointerCapture(e.pointerId);
+      set(e);
+    });
+    vb.addEventListener('pointermove', (e) => {
+      e.stopPropagation();
+      if (vb.hasPointerCapture(e.pointerId)) set(e);
+    });
+  }
   $('esc').onclick = () => act('back');
   $('bk').onclick = () => act('back');
   addEventListener('resize', () => {
