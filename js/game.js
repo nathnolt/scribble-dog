@@ -680,27 +680,27 @@
       localStorage.setItem('faa.' + k, JSON.stringify(v));
     } catch {}
   };
-  const opt = {
-    jump: true,
-    tight: 0,
-    help: false,
-    noex: false,
-    spd: 0,
-    gap: 0,
-    dbl: 1,
-    cam: 1,
-    song: 1,
-    opn: 0,
-    vol: 100,
-    feet: 1,
-    dogfx: 1,
-    rate: 100,
-    fail: 0,
-    calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
-    off: 0,
-    diff: 0,
-    ...load('opt', {}),
-  };
+  const OPT0 = {
+      jump: true,
+      tight: 0,
+      help: false,
+      noex: false,
+      spd: 0,
+      gap: 0,
+      dbl: 1,
+      cam: 1,
+      song: 1,
+      opn: 0,
+      vol: 100,
+      feet: 1,
+      dogfx: 1,
+      rate: 100,
+      fail: 0,
+      calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
+      off: 0,
+      diff: 0,
+    },
+    opt = { ...OPT0, ...load('opt', {}) }; // the standard settings, and those of the player
   const best = load('best2', {}),
     taught = load('taught', {});
   let bind = load('bind', {});
@@ -7083,7 +7083,58 @@
     setTimeout(get);
     return s;
   }
-  /* settings, in three short lists */
+  /* settings, in three short lists. Each can go back to how it came, after a question. Songs, scores and the career are never touched */
+  const RESETS = {
+    ctl: ['the controls', 'You may have to set up your mat again', ['off']],
+    rule: [
+      'the rules',
+      'Failing, speeds, spacing, doubles, timing, help',
+      ['fail', 'spd', 'gap', 'dbl', 'jump', 'feet', 'rate', 'tight', 'noex', 'help'],
+    ],
+    look: ['looks and sounds', 'Effects, camera, opening, volume, sounds', ['calm', 'cam', 'song', 'opn', 'vol', 'sfx', 'dogfx']],
+  };
+  const keysNew = () => Object.keys({ ...DEF, ...keys }).some((k) => keys[k] !== DEF[k]),
+    moved = (g) => RESETS[g][2].filter((k) => +(opt[k] || 0) !== +(OPT0[k] || 0)).length + (g === 'ctl' && keysNew() ? 1 : 0);
+  function reset(gs) {
+    for (const g of gs) {
+      for (const k of RESETS[g][2]) opt[k] = OPT0[k];
+      if (g === 'ctl') {
+        keys = { ...DEF };
+        saveKeys();
+      }
+    }
+    save1();
+    if (ac) finG.gain.setTargetAtTime(0.82 * volG(), ac.currentTime, 0.02);
+    if (gs.includes('look') && run?.title) run.title = 0;
+  }
+  const askReset = (gs, name, what) => ({
+    t: 'Reset?',
+    sub: name[0].toUpperCase() + name.slice(1),
+    L: () => [
+      { h: 'No, keep it', s: 'Nothing changes', go: leave },
+      {
+        h: 'Yes, reset ' + name,
+        s: what,
+        act: 1,
+        go: () => {
+          reset(gs);
+          ui(1);
+          leave();
+          toast('Done, ' + name + (/s$/.test(name) ? ' are' : ' is') + ' back to standard');
+        },
+      },
+    ],
+  });
+  const resetL = (gs, name, what) => {
+      const n = gs.reduce((a, g) => a + moved(g), 0);
+      return {
+        h: 'Reset ' + name,
+        s: n ? 'Back to standard' : 'Everything is standard already',
+        act: 1,
+        go: () => (n ? go(askReset(gs, name, what)) : toast('Nothing to reset, everything is standard already')),
+      };
+    },
+    resetG = (g) => resetL([g], RESETS[g][0], RESETS[g][1]);
   const cyc = (k, n) => () => {
       opt[k] = wrap((opt[k] || 0) + 1, n);
       save1();
@@ -7104,6 +7155,7 @@
       { h: 'Controls', s: 'Buttons, timing', go: () => go(ctlS()) },
       { h: 'Rules', s: 'Failing, speed, spacing', go: () => go(ruleS()) },
       { h: 'Looks and sounds', s: 'Camera, effects, sounds of the presses, full screen', go: () => go(lookS()) },
+      resetL(['ctl', 'rule', 'look'], 'all settings', 'Songs, scores and Career stay'),
     ],
   });
   const ctlS = () => ({
@@ -7118,6 +7170,7 @@
       { h: 'Set up the arrows quickly', s: 'Press the four arrows one after another', go: startMap },
       { h: 'Calibrate the timing', s: 'Press along with a beat', go: startCal },
       { h: 'Timing by hand', s: 'Shift it bit by bit', v: opt.off + ' ms', go: () => go(offS()) },
+      resetG('ctl'),
     ],
   });
   const keysS = () => ({
@@ -7287,6 +7340,7 @@
       ),
       val('Explain new moves', opt.noex ? 'Straight into the song' : 'Taught before the song', on(!opt.noex), flip('noex')),
       val('Show the arrows', opt.help ? 'Always, below the game' : 'Only while learning', on(opt.help), flip('help')),
+      resetG('rule'),
     ],
   });
   const lookS = () => ({
@@ -7326,6 +7380,7 @@
         if (opt.dogfx && ac) DOGFX.yap(ac.currentTime + 0.05);
       }),
       { h: 'Full screen', s: 'Or press F', act: 1, go: () => act('full') },
+      resetG('look'),
     ],
   });
   /* the beats of the calibration are planned ahead, so leaving it has to cut them. The menu then starts its own music again */
