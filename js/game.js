@@ -789,7 +789,7 @@
     // a fresh bus per run, so leaving a game cuts its music cleanly
     if (B) {
       const o = B;
-      o.all.gain.setTargetAtTime(0, ac.currentTime, 0.03);
+      for (const n of [o.all, o.rs, o.ds]) n?.gain.setTargetAtTime(0, ac.currentTime, 0.03);
       o.src && o.src.stop(ac.currentTime + 0.2);
       setTimeout(() => o.all.disconnect(), 400);
     }
@@ -1764,11 +1764,14 @@
 
   /* ---------- a run of one level ----------
    kind: 'demo' (silent, plays itself), 'prev' (plays itself to the song), 'play', 'prac' (lessons only) */
-  /* how far off a press may be, in seconds: for Perfect, and to count at all. The same for every song and every difficulty, only the setting changes it */
-  const WIN = [
-      [0.06, 0.135],
-      [0.05, 0.11],
-      [0.04, 0.085],
+  /* how far off a press may be, in seconds: for Perfect, for Great, and for Good. Later than that is a miss.
+   The same for every song and every difficulty, only the setting changes it. These are StepMania's numbers, for its levels 4, 5, 6 and 1 */
+  const WINN = ['Normal', 'Strict', 'Very strict', 'Relaxed'],
+    WIN = [
+      [0.045, 0.09, 0.135],
+      [0.038, 0.076, 0.113],
+      [0.03, 0.06, 0.09],
+      [0.067, 0.135, 0.2],
     ],
     win = () => WIN[opt.tight] || WIN[0],
     jw = (n) => (n.pair ? 0.26 : 0.17),
@@ -1798,6 +1801,7 @@
       s: {},
       p: 0,
       o: 0,
+      gt: 0,
       m: 0,
       errs: [],
       streak: 0,
@@ -2064,23 +2068,24 @@
   const beat = (r) => (r.dead ? r.deadB : bOf(r, r.kind === 'demo' ? now() - r.t0 : clock() - lat() - r.t0));
   function judge(r, n, b, dir) {
     const ms = (b - n.b) * r.spb,
-      q = abs(ms) <= win(r)[0] && !n.bad ? 2 : 1;
+      w = win(),
+      q = n.bad || abs(ms) > w[1] ? 0.5 : abs(ms) > w[0] ? 1 : 2; // 2 is Perfect, 1 is Great, a half is Good
     n.hit = q;
     n.hb = b;
     n.hd = dir;
     if (n.live && !r.demo) {
-      r[q === 2 ? 'p' : 'o']++;
+      r[q === 2 ? 'p' : q === 1 ? 'gt' : 'o']++;
       r.errs.push(ms);
     }
     r.streak++;
     r.bestS = max(r.bestS, r.streak);
-    if (n.live) r.score += Math.round((q === 2 ? 100 : 60) * (1 + min(r.streak, 20) / 20));
-    r.pop.push({ b, t: q === 2 ? 'Perfect' : ms < 0 ? 'Early' : 'Late', q });
+    if (n.live) r.score += Math.round((q === 2 ? 100 : q === 1 ? 75 : 40) * (1 + min(r.streak, 20) / 20));
+    r.pop.push({ b, t: q === 2 ? 'Perfect' : q === 1 ? 'Great' : ms < 0 ? 'Good, early' : 'Good, late', q });
     r.g.hit(r, n, b, dir);
     r.last2 = now();
     r.two = !!n.pair || n.dir === JUMP;
     if (n.live) {
-      heal(r, q === 2 ? 0.022 : 0.01);
+      heal(r, q === 2 ? 0.022 : q === 1 ? 0.015 : 0.007);
       warm(r, q);
     }
     juice(r, n, b, q);
@@ -2110,7 +2115,7 @@
     if (r.dead) return;
     const b = beat(r) - opt.off / 1000 / r.spb;
     if (r.g.input) return r.g.input(r, dir, b);
-    const W = win(r)[1] / r.spb,
+    const W = win()[2] / r.spb,
       t = now();
     let c = null;
     if (t - (r.last2 || 0) < (r.two ? 0.16 : 0.05)) return; // the other foot of a double, or a panel that bounces
@@ -2153,7 +2158,7 @@
           judge(r, n, n.b, d);
         }
     } else {
-      const W = win(r)[1] / r.spb,
+      const W = win()[2] / r.spb,
         j = b - opt.off / 1000 / r.spb;
       for (const n of r.notes)
         if (n.no) {
@@ -2497,7 +2502,7 @@
   /* the heat builds slowly over a whole song and feeds the picture and the sounds. A miss takes a bite out of it and breaks the dog a little more */
   function warm(r, q) {
     if (r.demo) return;
-    r.heat = min(1, (r.heat || 0) + (q === 2 ? 1 : 0.5) / clamp((r.total || 80) * 0.85, 70, 420));
+    r.heat = min(1, (r.heat || 0) + (q === 2 ? 1 : q === 1 ? 0.75 : 0.4) / clamp((r.total || 80) * 0.85, 70, 420));
     if (r.streak % 6 === 0 && r.dmg) r.dmg = max(0, r.dmg - 1);
   }
   const SFXN = ['Normal', 'Loud', 'Soft', 'Off'],
@@ -2507,10 +2512,11 @@
     if (r.demo) return;
     const h = r.heat || 0,
       v = SFXV[opt.sfx || 0];
-    if (!v || !ac || ac.state !== 'running' || q !== 2) return;
+    if (!v || !ac || ac.state !== 'running' || q < 1) return;
     const t = ac.currentTime,
       k = ((r.streak - 1) % 8) + Math.min(4, Math.floor(h * 5)),
       n = (i) => hz(r.pc(5 + i));
+    if (q === 1) return tone(n(k), t, 0.15, 0.1 * v, 'triangle'); // Great: the same tune, but only one soft note
     tone(n(k), t, 0.2, 0.15 * v, 'triangle');
     tone(n(k) * 2, t, 0.1, 0.07 * v, 'sine');
     hiss(t, 0.022, 0.14 * v, 4200);
@@ -2621,7 +2627,7 @@
         hiss(t, 0.07, 0.3 * v, 240, 'lowpass');
       });
   };
-  const earned = (r) => (r.p + r.o * 0.5) / max(1, r.total);
+  const earned = (r) => (r.p + r.gt * 0.75 + r.o * 0.4) / max(1, r.total);
   const demoSfx = () => {
     if (ac && opt.sfx !== 3 && run) chime({ streak: 3, heat: 0.7, pc: run.pc }, 2);
   };
@@ -3003,7 +3009,7 @@
         C.lineJoin = 'round';
         C.strokeStyle = INK;
         C.strokeText(p.t, x, y - 24 * ease(u * 2));
-        txt(p.t, x, y - 24 * ease(u * 2), z, p.q === 2 ? '#ffe14d' : p.q ? '#fff' : '#ff9db0');
+        txt(p.t, x, y - 24 * ease(u * 2), z, p.q === 2 ? '#ffe14d' : p.q === 1 ? '#a9ec9b' : p.q ? '#fff' : '#ff9db0');
         C.globalAlpha = 1;
       }
     }
@@ -7275,9 +7281,9 @@
       speedL(),
       val(
         'Timing',
-        `Up to ${WIN[opt.tight || 0][1] * 1000} ms off counts, ${WIN[opt.tight || 0][0] * 1000} for Perfect`,
-        ['Normal', 'Strict', 'Very strict'][opt.tight || 0],
-        cyc('tight', 3),
+        (([a, b, c]) => `Perfect ${a}, Great ${b}, Good ${c} ms`)(win().map((v) => Math.round(v * 1000))),
+        WINN[opt.tight || 0],
+        cyc('tight', 4),
       ),
       val('Explain new moves', opt.noex ? 'Straight into the song' : 'Taught before the song', on(!opt.noex), flip('noex')),
       val('Show the arrows', opt.help ? 'Always, below the game' : 'Only while learning', on(opt.help), flip('help')),
@@ -7322,7 +7328,12 @@
       { h: 'Full screen', s: 'Or press F', act: 1, go: () => act('full') },
     ],
   });
-  const settings = () => draw(),
+  /* the beats of the calibration are planned ahead, so leaving it has to cut them. The menu then starts its own music again */
+  const offStage = () => {
+      if (ac) bus(1);
+      run = null;
+    },
+    settings = () => draw(),
     levels = () => draw(),
     menu = () => home();
 
@@ -7743,10 +7754,11 @@
           ]
         : [
             ['Perfect', r.p],
+            ['Great', r.gt],
             ['Good', r.o],
             ['Miss', r.m],
           ];
-    if (failed && !g.free && tot > r.p + r.o + r.m) rows.push(['Not reached', tot - r.p - r.o - r.m]);
+    if (failed && !g.free && tot > r.p + r.gt + r.o + r.m) rows.push(['Not reached', tot - r.p - r.gt - r.o - r.m]);
     const counts =
       rows
         .map(
@@ -7953,7 +7965,7 @@
     const T = tap.t,
       id = trk.sid;
     tap = null;
-    bus(1);
+    offStage();
     levels();
     toast('Listening again…', 0);
     const n = await eng.retap(id, T).catch(() => null);
@@ -7999,6 +8011,7 @@
   function wizIn(id) {
     if (id === 'Escape' && wiz.i < 4) {
       wiz = null;
+      offStage();
       settings();
       return;
     }
@@ -8015,6 +8028,7 @@
     Object.assign(keys, wiz.m);
     saveKeys();
     wiz = null;
+    offStage();
     settings();
     toast('Done. You can change every button one by one in the list.');
   }
@@ -8045,6 +8059,7 @@
   function endCal() {
     const e = calb.e.sort((a, b) => a - b);
     calb = null;
+    offStage();
     if (e.length >= 6) {
       opt.off = clamp(Math.round(e[e.length >> 1] / 5) * 5, -150, 250);
       save('opt', opt);
@@ -8247,6 +8262,7 @@
     if (tap || calb || wiz) {
       if (a === 'back') {
         tap = calb = wiz = null;
+        offStage();
         return draw();
       }
       if (calb) return dir && calIn();
