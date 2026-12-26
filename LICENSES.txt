@@ -1,7 +1,7 @@
 SCRIBBLE DOG: MUSIC SOURCES AND LICENCES
 
 1. The songs that come with the game
-All 55 are listed on OpenGameArt as CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+All 54 are listed on OpenGameArt as CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 The files were taken from the CC0 mirror at https://github.com/zuujis-cc0. The recorded songs were made smaller as MP3.
 
 Breath, by HoliznaCC0
@@ -100,8 +100,6 @@ Rainy Streets, by Aureolus_Omicron
     https://opengameart.org/content/15-melodic-rpg-chiptunes
 Rhythmove, by northivanastan
     https://opengameart.org/content/rhythmove
-Tocada por uma Deusa, by Djsedj
-    https://opengameart.org/content/sensezera
 The Berggren-Malde Complex, by northivanastan and DCG Retrowave
     https://opengameart.org/content/the-berggren-malde-complex
 Pirates, by Dizzy Crow
@@ -116,7 +114,15 @@ Neutron Stars, by northivanastan
     https://opengameart.org/content/neutron-stars
 
 2. Title songs and built-in tunes
-Made for this game and played by the page itself.
+Made for this game and played by the page itself. You may use them in videos and streams of the game.
+
+VIDEOS AND STREAMS
+CC0 allows everything, also videos that earn money, and no credit is needed. The songs under 1 and 2 are fine for that.
+The free library in the downloaded game is listed as CC0 too, but those songs were not checked one by one.
+Music from The Mod Archive and Audius, and your own files, belong to someone: ask the artist, or switch on
+"Songs for videos" in the main menu.
+YouTube matches sound automatically and can make mistakes, also with free music. If that happens, dispute the claim
+and give the page of the song from the list above. It shows the CC0 licence.
 
 3. Streams (only in the downloaded game)
 "Default" streams come from the same CC0 mirror. Songs from The Mod Archive and Audius are NOT covered by the above.

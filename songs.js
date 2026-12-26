@@ -56,7 +56,6 @@ window.SONGFILES=[
   {"id":"battle_2.mid","t":"Battle 2","a":"Aureolus_Omicron","file":"songs/battle-2.mid"},
   {"id":"rainy_streets.mid","t":"Rainy Streets","a":"Aureolus_Omicron","file":"songs/rainy-streets.mid"},
   {"id":"rhythmove.mid","t":"Rhythmove","a":"northivanastan","file":"songs/rhythmove.mid"},
-  {"id":"tocada_por_uma_deusa.mid","t":"Tocada por uma Deusa","a":"Djsedj","file":"songs/tocada-por-uma-deusa.mid"},
   {"id":"the_berggren_malde_complex.mid","t":"The Berggren-Malde Complex","a":"northivanastan and DCG Retrowave","file":"songs/the-berggren-malde-complex.mid"},
   {"id":"pirates.mid","t":"Pirates","a":"Dizzy Crow","file":"songs/pirates.mid"},
   {"id":"chase.mid","t":"Chase!","a":"Wolfgang_","file":"songs/chase.mid"},

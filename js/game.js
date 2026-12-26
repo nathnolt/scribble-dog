@@ -250,13 +250,6 @@
       },
       { f: 'rhythmove.mid', t: 'Rhythmove', a: 'northivanastan', n: 7, p: 'rhythmove/rhythmove.mid' },
       {
-        f: 'tocada_por_uma_deusa.mid',
-        t: 'Tocada por uma Deusa',
-        a: 'Djsedj',
-        n: 53,
-        p: 'sensezera/12-sensezeramidi/12-SenseZeraMIDI/23 - Tocada por uma Deusa.mid',
-      },
-      {
         f: 'the_berggren_malde_complex.mid',
         t: 'The Berggren-Malde Complex',
         a: 'northivanastan and DCG Retrowave',
@@ -699,6 +692,7 @@
       zoom: 0,
       dmix: 0,
       dset: 63,
+      vid: 0,
       calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
       off: 0,
       diff: 0,
@@ -7642,6 +7636,7 @@
       (n ? '-' + n : '') +
       '/HEAD/' +
       p.split('/').map(encodeURIComponent).join('/'),
+    OGA = (p) => 'https://opengameart.org/content/' + p.split('/')[0],
     PD = 'public domain (CC0)',
     AU = 'https://api.audius.co/v1',
     APP = 'app_name=ScribbleDog';
@@ -7660,19 +7655,41 @@
     SOLO || NET || LOCAL.length
       ? SONGS.map((s) =>
           beside(
-            { key: 's-' + s.id, t: s.t, a: s.a, id: s.id, url: NET ? GH(s.n, s.p) : 'songs/' + s.id + '.mp3', far: NET, lic: PD },
+            {
+              key: 's-' + s.id,
+              t: s.t,
+              a: s.a,
+              id: s.id,
+              url: NET ? GH(s.n, s.p) : 'songs/' + s.id + '.mp3',
+              far: NET,
+              lic: PD,
+              page: OGA(s.p),
+            },
             s.id,
           ),
         )
       : [];
   const TUNES = MODS.map((m) =>
     beside(
-      { key: 'm-' + m.f, t: m.t, a: m.a, mod: 1, id: m.f, url: NET ? GH(m.n, m.p) : 'tunes/' + m.f, far: NET, lic: PD },
+      {
+        key: 'm-' + m.f,
+        t: m.t,
+        a: m.a,
+        mod: 1,
+        id: m.f,
+        url: NET ? GH(m.n, m.p) : 'tunes/' + m.f,
+        far: NET,
+        lic: PD,
+        page: OGA(m.p),
+      },
       m.f,
     ),
   );
   const NOTES = MIDIS.map((m) =>
-    beside({ key: 'n-' + m.f, t: m.t, a: m.a, id: m.f, url: NET ? GH(m.n, m.p) : 'midi/' + m.f, far: NET, lic: PD }, m.f),
+    beside(
+      { key: 'n-' + m.f, t: m.t, a: m.a, id: m.f, url: NET ? GH(m.n, m.p) : 'midi/' + m.f, far: NET, lic: PD, page: OGA(m.p) },
+      m.f,
+    ),
   );
   const known = new Set([...SONGS.map((s) => s.id), ...MODS.map((m) => m.f), ...MIDIS.map((m) => m.f)]),
     EXTRA = LOCAL.filter((f) => !known.has(f.id)).map((f) => ({
@@ -7686,7 +7703,9 @@
       mod: TRACK.test(f.file.replace(/\.js$/, '')),
       lic: f.lic || 'from your songs folder',
     }));
-  const FREE = NET ? LIB.map(([n, p, t, a, b, c]) => ({ key: 'l-' + n + p, t, a, b, c, url: GH(n, p), far: 1, lic: PD })) : [];
+  const FREE = NET
+    ? LIB.map(([n, p, t, a, b, c]) => ({ key: 'l-' + n + p, t, a, b, c, url: GH(n, p), far: 1, lic: PD, page: OGA(p) }))
+    : [];
   const arch = (id, t, a) => ({
     key: 'a-' + id,
     t,
@@ -7876,7 +7895,7 @@
   const ALLS = () => [...INC, ...NOTES, ...TUNES, ...EXTRA, ...FREE, ...ARCH, ...mine],
     recentL = () => {
       const m = new Map(ALLS().map((d) => [d.key, d]));
-      return RECENT.map((d) => m.get(d.key) || d).filter((d) => NET || !d.far);
+      return RECENT.map((d) => m.get(d.key) || d).filter((d) => (NET || !d.far) && (!opt.vid || vidOk(d)));
     };
   const whereIs = (d) =>
     ({
@@ -8915,6 +8934,7 @@
         h = `${ini(c[0].t)} to ${ini(c[c.length - 1].t)}`;
       o.push({
         h,
+        vid: c[0].l ? vidMin(c.flatMap((x) => x.l)) : vidMin(c),
         s: c.length + (c[0].key ? ' songs' : ' artists'),
         go: () =>
           go({
@@ -8930,7 +8950,7 @@
   const songRows = (L, sub) =>
     parts(L.length > SPLIT ? [...L].sort(byName) : L, sub, (d) =>
       d.lv !== undefined
-        ? { lv: d.lv, h: d.t, s: d.a, go: () => pickLv(d.lv) }
+        ? { lv: d.lv, vid: 2, h: d.t, s: d.a, go: () => pickLv(d.lv) }
         : songIt(
             d,
             L.filter((x) => x.lv === undefined),
@@ -8967,13 +8987,77 @@
     const m = group(L, f);
     return [...m]
       .sort(order ? (a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) : () => 0)
-      .map(([k, l]) => ({ h: k, s: l.length + (l.length === 1 ? ' song' : ' songs'), go: () => go(songs(k, sub, () => l)) }));
+      .map(([k, l]) => ({
+        h: k,
+        vid: vidMin(l),
+        s: l.length + (l.length === 1 ? ' song' : ' songs'),
+        go: () => go(songs(k, sub, () => l)),
+      }));
   };
   /* a song from anywhere. Of the big library only the checked ones, so that a random song always has a good beat */
+  /* may somebody play this song in a video? 2: yes, it was looked at one by one. 1: it is listed as public domain, but nobody looked. 0: it belongs to someone */
+  const vidOk = (d) => (/^t\d/.test(d.key) ? 2 : { s: 2, n: 2, m: 2, l: 1 }[d.key.split('-')[0]] || 0);
+  const vidTxt = (d) => {
+    const v = vidOk(d);
+    return v === 2
+      ? `<p class="dim">Videos: yes, free for everyone.${d.page ? ` <a href="${esc(d.page)}" target="_blank" rel="noopener">See the licence</a>` : ''}</p>`
+      : v
+        ? `<p class="dim">Videos: listed as public domain, but not checked one by one.${d.page ? ` <a href="${esc(d.page)}" target="_blank" rel="noopener">See the licence</a>` : ''}</p>`
+        : `<p class="dim">Videos: ${d.key[0] === 'o' || d.key[0] === 'x' ? 'only if you may use this song yourself.' : 'ask the artist first.'}</p>`;
+  };
+  /* the mark on a line of the menu: the worst one of the songs behind it */
+  const VID = [
+      ['!', 'ask first'],
+      ['?', 'free, not checked'],
+      ['✓', 'fine for videos'],
+    ],
+    vidMin = (l) => l.reduce((m, d) => min(m, d.lv !== undefined ? 2 : vidOk(d)), 2);
+  const VQ = ["All songs, I don't care", 'Only free songs, I want to make a video'];
+  const vidSet = (v) => {
+    opt.vid = v;
+    save1();
+    save('vidq', 1);
+  };
+  const vidMsg = () => toast(opt.vid ? 'Now you only see free music. ✓ is the safest choice' : 'All music is there', 4500);
+  /* the question. It comes once by itself, at the very first start, and it is in the main menu, the settings and Choose the music */
+  const vidS = (first) => ({
+    t: 'Which songs?',
+    sub: first ? 'You can change this later in Settings' : 'For videos and streams',
+    vq: 1,
+    i: first ? 0 : opt.vid ? 1 : 0,
+    L: () =>
+      [0, 1].map((v) => ({
+        h: v ? 'Only free songs' : 'All songs',
+        s: v ? 'I want to make a video or stream' : "I don't care about that",
+        v: !first && !!opt.vid === !!v ? '✓' : '',
+        go: () => {
+          vidSet(v);
+          if (nav.length > 1) leave();
+          vidMsg();
+        },
+        info: v
+          ? 'Hides music that belongs to someone: The Mod Archive and Audius. Your own files stay under Your music, but not in Random and Search. YouTube can still make a mistake: then dispute the claim with the link on the card of the song.'
+          : 'You see everything. Every song and every list still shows if it is fine for a video: ✓ yes, ? free but not checked, ! ask the artist first.',
+      })),
+  });
+  const vidL = () => ({ h: 'Songs for videos', s: VQ[opt.vid ? 1 : 0], v: opt.vid ? 'Free only' : 'All', go: () => go(vidS()) });
+  /* the legend under the list */
+  function vidLeg(s) {
+    const e = $('leg'),
+      one = s.d ? vidOk(s.d) : s.hard && s.lv !== undefined ? 2 : null,
+      on = one !== null || s.X.some((x) => x.vid !== undefined);
+    e.hidden = !on;
+    if (on)
+      e.innerHTML =
+        one !== null
+          ? `<span data-v="${one}">${['For a video: ask the artist first', 'Free song, but not checked', 'This song is fine for videos'][one]}</span>`
+          : [2, 1, 0].map((v) => `<span data-v="${v}">${VID[v][1]}</span>`).join('');
+  }
   let wildL = null;
   const wildD = () => {
-    const F = FREE.filter((d) => d.ok),
-      p = [INC, TUNES, NOTES, F, F, F, ARCH, mine, EXTRA].filter((l) => l.length);
+    const V = opt.vid,
+      F = FREE.filter((d) => d.ok),
+      p = (V ? [INC, TUNES, NOTES] : [INC, TUNES, NOTES, F, F, F, ARCH, mine, EXTRA]).filter((l) => l.length);
     wildL = p.length ? any(p) : TUNES;
     return any(wildL);
   };
@@ -9256,12 +9340,14 @@
     L: () => [
       {
         h: 'Your music',
+        vid: 0,
         s: mine.length + EXTRA.length ? mine.length + EXTRA.length + ' songs' : 'Nothing yet, add some at the bottom',
         go: () => go(mineS()),
         info: 'Your own songs, sorted by the folders they came from.',
       },
       {
         h: 'Default songs',
+        vid: 2,
         s: INC.length + NOTES.length + TUNES.length + GAMES[cur].lv.length + ' that come with the game',
         go: () => go(defS()),
         info: 'Recorded songs, MIDI songs, tracker songs and built-in tunes, by mood or by kind.',
@@ -9271,42 +9357,62 @@
         ? [
             {
               h: 'Free library',
+              vid: 1,
               s: FREE.length.toLocaleString('en') + ' public domain songs',
               go: () => go(freeS()),
               info: 'Streamed as you pick them. Browse by style or artist, or search.',
             },
-            {
-              h: 'The Mod Archive',
-              s: 'Tracker music since the Amiga',
-              go: () => go(archS()),
-              info: "The members' favourites from the biggest collection of tracker music, a surprise out of the whole archive, or your own search.",
-            },
-            {
-              h: 'Audius',
-              s: 'New music, by style or search',
-              go: () => go(audS()),
-              info: 'Independent artists share their music here. See what is trending, or search for an artist, song or mood.',
-            },
+            ...(opt.vid
+              ? []
+              : [
+                  {
+                    h: 'The Mod Archive',
+                    vid: 0,
+                    s: 'Tracker music since the Amiga',
+                    go: () => go(archS()),
+                    info: "The members' favourites from the biggest collection of tracker music, a surprise out of the whole archive, or your own search.",
+                  },
+                  {
+                    h: 'Audius',
+                    vid: 0,
+                    s: 'New music, by style or search',
+                    go: () => go(audS()),
+                    info: 'Independent artists share their music here. See what is trending, or search for an artist, song or mood.',
+                  },
+                ]),
           ]
         : [
-            {
-              h: 'The Mod Archive',
-              s: ARCH.length + ' tracker classics, to download there',
-              go: () =>
-                go({
-                  t: 'The Mod Archive',
-                  sub: 'Opens their page. Download it, then drop it here',
-                  L: () => [modWeb(), ...ARCH.map((d) => ({ h: d.t, s: d.a, go: () => openWeb(d.link) }))],
-                }),
-              info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
-            },
+            ...(opt.vid
+              ? []
+              : [
+                  {
+                    h: 'The Mod Archive',
+                    vid: 0,
+                    s: ARCH.length + ' tracker classics, to download there',
+                    go: () =>
+                      go({
+                        t: 'The Mod Archive',
+                        sub: 'Opens their page. Download it, then drop it here',
+                        L: () => [modWeb(), ...ARCH.map((d) => ({ vid: 0, h: d.t, s: d.a, go: () => openWeb(d.link) }))],
+                      }),
+                    info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
+                  },
+                ]),
             { h: 'Free library and Audius', s: 'In the downloaded game', go: () => toast(MOREINFO, 9000), info: MOREINFO },
           ]),
       LAB_('Anywhere'),
       findRow('Everywhere', 'In all the music above', {
-        loc: () => [...mine, ...EXTRA, ...INC, ...NOTES, ...TUNES, ...tuneL(), ...FREE, ...(NET ? ARCH : [])],
-        aud: NET,
-        mod: NET,
+        loc: () => [
+          ...(opt.vid ? [] : [...mine, ...EXTRA]),
+          ...INC,
+          ...NOTES,
+          ...TUNES,
+          ...tuneL(),
+          ...FREE,
+          ...(NET && !opt.vid ? ARCH : []),
+        ],
+        aud: NET && !opt.vid,
+        mod: NET && !opt.vid,
       }),
       {
         h: 'Random song',
@@ -9331,6 +9437,7 @@
             },
           ]
         : []),
+      vidL(),
       addRow(),
     ],
   });
@@ -9345,7 +9452,7 @@
     'Adventure and battle':
       'n-airship.mid n-battle_2.mid n-chase.mid n-pirates.mid n-town.mid n-the_journey_continues.mid n-fountain_of_the_fairies.mid n-history.mid m-Evil_boss.xm m-Wander_in_a_dungeon.xm m-CaveHubTrash2Game.mptm s-puppet',
     Chill:
-      'm-my_street.xm m-blue_intermission.xm m-napping_on_a_cloud.xm n-casual_afternoon.mid n-rainy_streets.mid n-chrissy.mid n-valentin.mid n-tocada_por_uma_deusa.mid n-the_invisible_gardener.mid',
+      'm-my_street.xm m-blue_intermission.xm m-napping_on_a_cloud.xm n-casual_afternoon.mid n-rainy_streets.mid n-chrissy.mid n-valentin.mid n-the_invisible_gardener.mid',
   };
   for (const k in MOOD) {
     const s = new Set(MOOD[k].split(' '));
@@ -9368,6 +9475,7 @@
           ? [
               {
                 h: 'Recorded songs',
+                vid: 2,
                 s: INC.length + ' songs, synthwave and beats',
                 info: 'Ordinary recordings. The game finds the beat by listening.',
                 go: () => go(songs('Recorded songs', 'Default songs', () => INC)),
@@ -9376,12 +9484,14 @@
           : []),
         {
           h: 'MIDI songs',
+          vid: 2,
           s: NOTES.length + " songs, played by the page's own band",
           info: 'The file holds the notes, and the game plays them on sampled instruments. Everything you press is checked against those notes.',
           go: () => go(songs('MIDI songs', 'Default songs', () => NOTES)),
         },
         {
           h: 'Tracker songs',
+          vid: 2,
           s: TUNES.length + ' songs, like on the Amiga',
           info: 'The file holds the notes and the instruments. Everything you press is checked against those notes.',
           go: () => go(songs('Tracker songs', 'Default songs', () => TUNES)),
@@ -9390,6 +9500,7 @@
           ? [
               {
                 h: 'Built-in tunes',
+                vid: 2,
                 s: GAMES[cur].lv.length + ' tunes, played by the page itself',
                 go: () => go(levelsS()),
                 info: 'No download at all: the page plays these note by note.',
@@ -9461,6 +9572,7 @@
             ? [
                 {
                   h: 'Songs folder',
+                  vid: 0,
                   s: X.length + ' listed in songs.js',
                   go: () => go(songs('Songs folder', 'Your music', () => X)),
                 },
@@ -9470,6 +9582,7 @@
             const q = new Set(l.filter((d) => dirOf(d).length > n + 1).map((d) => dirOf(d)[n + 1])).size;
             return {
               h: k,
+              vid: 0,
               s: l.length + (l.length === 1 ? ' song' : ' songs') + (q ? `, ${q} ${q === 1 ? 'folder' : 'folders'} inside` : ''),
               go: () => go(mineS([...p, k])),
             };
@@ -9514,7 +9627,18 @@
             o = have.get(k);
           if (o) o.k = LC[c];
           else
-            FREE.push({ key: k, t, a, k: LC[c], c: LC[c], url: GH(n, p), far: 1, lic: PD, mod: TRACK.test(p) ? 1 : undefined });
+            FREE.push({
+              key: k,
+              t,
+              a,
+              k: LC[c],
+              c: LC[c],
+              url: GH(n, p),
+              far: 1,
+              lic: PD,
+              page: OGA(p),
+              mod: TRACK.test(p) ? 1 : undefined,
+            });
         }
         for (const d of FREE) d.k ||= LC[10];
         if (mode === 'levels' && nav.length > 1 && document.activeElement !== $('q')) draw();
@@ -9533,6 +9657,7 @@
         rndIt(ok, 'One of the checked songs'),
         {
           h: 'Checked songs',
+          vid: 1,
           s: ok.length + ' with a clear beat',
           info: 'Songs that the beat finder follows well.',
           go: () =>
@@ -9553,6 +9678,7 @@
               L: () =>
                 parts([...group(FREE, (d) => d.a || 'Unknown')].map(([t, l]) => ({ t, l })).sort(byName), 'Artists', (x) => ({
                   h: x.t,
+                  vid: vidMin(x.l),
                   s: x.l.length + (x.l.length === 1 ? ' song' : ' songs'),
                   go: () => go(songs(x.t, 'Artists', () => x.l)),
                 })),
@@ -9576,6 +9702,7 @@
       }),
       {
         h: 'Surprise me',
+        vid: 0,
         s: 'Any tune out of the archive',
         v: '▶',
         roll: surprise,
@@ -9586,13 +9713,19 @@
       },
       {
         h: "Members' favourites",
+        vid: 0,
         s: ARCH.length + ' classics',
         go: () => go(songs('Favourites', 'The Mod Archive', () => ARCH)),
       },
       ...(modKey
         ? [
             LAB_('By style'),
-            ...MODG.map(([h, id]) => ({ h, s: 'From the archive', go: () => go(remS(h, 'The Mod Archive', modP('genre', id))) })),
+            ...MODG.map(([h, id]) => ({
+              h,
+              vid: 0,
+              s: 'From the archive',
+              go: () => go(remS(h, 'The Mod Archive', modP('genre', id))),
+            })),
           ]
         : []),
       keyRow(),
@@ -9604,9 +9737,9 @@
     i: 1,
     L: () => [
       findRow('Audius', 'Artist, song or mood', { aud: 1 }),
-      { h: 'Trending now', s: 'In every style', go: () => go(remS('Trending now', 'Audius', audP('', ''))) },
+      { h: 'Trending now', vid: 0, s: 'In every style', go: () => go(remS('Trending now', 'Audius', audP('', ''))) },
       LAB_('By style'),
-      ...GENRES.map((g) => ({ h: g, s: 'Trending this month', go: () => go(remS(g, 'Audius', audP('', g))) })),
+      ...GENRES.map((g) => ({ h: g, vid: 0, s: 'Trending this month', go: () => go(remS(g, 'Audius', audP('', g))) })),
     ],
   });
 
@@ -9831,10 +9964,18 @@
       b.classList.toggle('lk', !!x.lock);
       b.classList.toggle('lab', !!x.lab);
       b.classList.toggle('add', !!x.add);
+      if (x.vid === undefined) {
+        delete b.dataset.v;
+        b.title = '';
+      } else {
+        b.dataset.v = x.vid;
+        b.title = 'For videos: ' + VID[x.vid][1];
+      }
       b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, curDf()) : x.go && !x.act ? '▶' : '';
       b.lastChild.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
     });
     clearTimeout(pvT);
+    if (SOLO) vidLeg(s);
     if (fresh) {
       roll.c = null;
       roll.hold = 0;
@@ -9922,7 +10063,7 @@
       if (x?.card) h = x.card();
       else if (d) {
         const k = trk?.sid === d.key;
-        h = `<h2>${esc(d.t)}</h2><p>${esc(d.a)}</p><p class="dim">${[d.b ? Math.round(d.b) + ' beats a minute' : '', d.exact ? 'beat read from the file' : '', k || ear?.key === d.key ? '' : 'starts when you stop here'].filter(Boolean).join(', ')}</p>${k ? numbers(d) : ''}${bests(d.key)}${top1().hard && whereIs(d) ? `<p class="dim">Find it under: ${esc(whereIs(d))}</p>` : ''}${d.lic && !s.hard ? `<p class="dim">${esc(d.lic[0].toUpperCase() + d.lic.slice(1))}</p>` : ''}`;
+        h = `<h2>${esc(d.t)}</h2><p>${esc(d.a)}</p><p class="dim">${[d.b ? Math.round(d.b) + ' beats a minute' : '', d.exact ? 'beat read from the file' : '', k || ear?.key === d.key ? '' : 'starts when you stop here'].filter(Boolean).join(', ')}</p>${k ? numbers(d) : ''}${bests(d.key)}${top1().hard && whereIs(d) ? `<p class="dim">Find it under: ${esc(whereIs(d))}</p>` : ''}${d.lic && !s.hard ? `<p class="dim">${esc(d.lic[0].toUpperCase() + d.lic.slice(1))}</p>` : ''}${s.hard ? '' : vidTxt(d)}`;
       } else if ((s.lv ?? x?.lv) !== undefined) {
         const i = s.lv ?? x.lv;
         h = `<h2>${esc(g.lv[i][0])}</h2><p>${Math.round(g.lv[i][4] * TEMPO[curDf()])} beats a minute, played by the page itself</p>${numbers(null, i)}${bests(i)}`;
@@ -9962,6 +10103,7 @@
           ? [
               { h: 'Practice', s: 'Eighths, doubles, footing and more', go: () => go(drillsS()) },
               { h: 'Tutorial', s: 'Learn all the moves', go: () => play(3, 'prac') },
+              vidL(),
             ]
           : [
               {
@@ -9995,7 +10137,13 @@
     card: homeCard,
     L: () => GAMES.map((g) => ({ h: g.name, s: btnName(g) + ', ' + g.tag.toLowerCase(), go: () => go(sources()) })),
   });
-  const songIt = (d, L) => ({ d, h: d.t, s: d.a + (d.b ? ', ' + Math.round(d.b) + ' bpm' : ''), go: () => pickSong(d, L) });
+  const songIt = (d, L) => ({
+    d,
+    vid: vidOk(d),
+    h: d.t,
+    s: d.a + (d.b ? ', ' + Math.round(d.b) + ' bpm' : ''),
+    go: () => pickSong(d, L),
+  });
   let ctx = null; // the list the song came from, for Next song
   function pickSong(d, L) {
     ctx = { L: L || [d], d };
@@ -10335,6 +10483,7 @@
       },
       ...GAMES[cur].lv.map((l, i) => ({
         lv: i,
+        vid: SOLO ? 2 : undefined,
         h: l[0],
         s: (SOLO ? STYN[l[1]] + ', ' : '') + Math.round(l[4] * TEMPO[curDf()]) + ' beats a minute',
         v: score(GAMES[cur], i, curDf()) || '▶',
@@ -10419,7 +10568,7 @@
       { h: 'Controls', s: 'Buttons, timing', go: () => go(ctlS()) },
       { h: 'Rules', s: 'Failing, speed, spacing', go: () => go(ruleS()) },
       { h: 'Looks and sounds', s: 'Camera, effects, sounds of the presses, full screen', go: () => go(lookS()) },
-      ...(SOLO ? [{ h: 'Song lab', s: 'Debug: see the beats and why there is a step', go: () => openLab() }] : []),
+      ...(SOLO ? [vidL(), { h: 'Song lab', s: 'Debug: see the beats and why there is a step', go: () => openLab() }] : []),
       resetL(['ctl', 'rule', 'look'], 'all settings', 'Songs, scores and Career stay'),
       ...(SOLO ? [carResetL()] : []),
     ],
@@ -12176,5 +12325,9 @@
     hop,
   };
   home();
+  if (SOLO && !load('vidq', 0)) {
+    nav.push(vidS(1));
+    draw();
+  }
   frame();
 }
