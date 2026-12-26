@@ -9006,12 +9006,8 @@
         ? `<p class="dim">Videos: listed as public domain, but not checked one by one.${d.page ? ` <a href="${esc(d.page)}" target="_blank" rel="noopener">See the licence</a>` : ''}</p>`
         : `<p class="dim">Videos: ${d.key[0] === 'o' || d.key[0] === 'x' ? 'only if you may use this song yourself.' : 'ask the artist first.'}</p>`;
   };
-  /* the mark on a line of the menu: the worst one of the songs behind it */
-  const VID = [
-      ['!', 'ask first'],
-      ['?', 'free, not checked'],
-      ['✓', 'fine for videos'],
-    ],
+  /* the chip behind a title: the worst one of the songs behind it */
+  const VID = ['Ask first', 'Not checked', 'Video OK'],
     vidMin = (l) => l.reduce((m, d) => min(m, d.lv !== undefined ? 2 : vidOk(d)), 2);
   const VQ = ["All songs, I don't care", 'Only free songs, I want to make a video'];
   const vidSet = (v) => {
@@ -9019,7 +9015,8 @@
     save1();
     save('vidq', 1);
   };
-  const vidMsg = () => toast(opt.vid ? 'Now you only see free music. ✓ is the safest choice' : 'All music is there', 4500);
+  const vidMsg = () =>
+    toast(opt.vid ? 'Now you only see free music. “Video OK” is the safest choice' : 'All music is there', 4500);
   /* the question. It comes once by itself, at the very first start, and it is in the main menu, the settings and Choose the music */
   const vidS = (first) => ({
     t: 'Which songs?',
@@ -9038,7 +9035,7 @@
         },
         info: v
           ? 'Hides music that belongs to someone: The Mod Archive and Audius. Your own files stay under Your music, but not in Random and Search. YouTube can still make a mistake: then dispute the claim with the link on the card of the song.'
-          : 'You see everything. Every song and every list still shows if it is fine for a video: ✓ yes, ? free but not checked, ! ask the artist first.',
+          : 'You see everything. Every song and every list still shows if it is fine for a video: Video OK, Not checked, or Ask first.',
       })),
   });
   const vidL = () => ({ h: 'Songs for videos', s: VQ[opt.vid ? 1 : 0], v: opt.vid ? 'Free only' : 'All', go: () => go(vidS()) });
@@ -9051,8 +9048,8 @@
     if (on)
       e.innerHTML =
         one !== null
-          ? `<span data-v="${one}">${['For a video: ask the artist first', 'Free song, but not checked', 'This song is fine for videos'][one]}</span>`
-          : [2, 1, 0].map((v) => `<span data-v="${v}">${VID[v][1]}</span>`).join('');
+          ? `<em data-v="${one}">${VID[one]}</em>${['This song belongs to someone. For a video, ask the artist', 'Listed as free, but nobody checked this song', 'You may use this song in a video'][one]}`
+          : 'The labels say if you may use a song in a video';
   }
   let wildL = null;
   const wildD = () => {
@@ -9954,24 +9951,22 @@
         ...s.X.map((_, i) => {
           const b = document.createElement('button');
           b.dataset.i = i;
-          b.innerHTML = '<span><b></b><small></small></span><i></i>';
+          b.innerHTML = '<span><b></b><small></small><em hidden></em></span><i></i>';
           return b;
         }),
       );
     s.X.forEach((x, i) => {
       const b = l.children[i],
-        [a, c] = b.firstChild.children;
+        [a, c, e] = b.firstChild.children;
       a.textContent = x.h;
       c.textContent = x.s || '';
       b.classList.toggle('lk', !!x.lock);
       b.classList.toggle('lab', !!x.lab);
       b.classList.toggle('add', !!x.add);
-      if (x.vid === undefined) {
-        delete b.dataset.v;
-        b.title = '';
-      } else {
-        b.dataset.v = x.vid;
-        b.title = 'For videos: ' + VID[x.vid][1];
+      e.hidden = x.vid === undefined;
+      if (!e.hidden) {
+        e.dataset.v = x.vid;
+        e.textContent = VID[x.vid];
       }
       b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, curDf()) : x.go && !x.act ? '▶' : '';
       b.lastChild.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
@@ -11932,9 +11927,7 @@
   function act(a) {
     if (lab) return labTap(a);
     if (a === 'full') {
-      document.fullscreenElement
-        ? document.exitFullscreen()
-        : document.documentElement.requestFullscreen?.().catch(() => toast('Full screen is not allowed here'));
+      document.fullscreenElement ? document.exitFullscreen() : fullOn();
       return;
     }
     if (a === 'guide') {
@@ -12135,6 +12128,49 @@
       if (vb.hasPointerCapture(e.pointerId)) set(e);
     });
   }
+  /* some places do not allow it: an iPhone never does, and a page inside another page needs permission */
+  const fullOn = () => {
+    const no = () =>
+        toast(
+          /iPhone|iPod/.test(navigator.userAgent)
+            ? 'An iPhone does not allow full screen for web pages'
+            : 'Full screen is not allowed here. The downloaded game can do it',
+          5000,
+        ),
+      e = document.documentElement,
+      go = e.requestFullscreen || e.webkitRequestFullscreen;
+    try {
+      go ? go.call(e)?.catch?.(no) : no();
+    } catch {
+      no();
+    }
+  };
+  /* a phone also gives a button the taps right next to it, and moves them onto it. Not this one: what counts is where the finger really was */
+  let finger = null;
+  addEventListener(
+    'touchstart',
+    (e) => {
+      const q = e.touches[0];
+      finger = q ? [q.clientX, q.clientY, now()] : null;
+    },
+    { capture: true, passive: true },
+  );
+  $('fs').onclick = (e) => {
+    $('fs').blur();
+    const q = $('fs').getBoundingClientRect();
+    if (
+      finger &&
+      now() - finger[2] < 1 &&
+      (finger[0] < q.left || finger[0] > q.right || finger[1] < q.top || finger[1] > q.bottom)
+    )
+      return;
+    act('full');
+  };
+  addEventListener('fullscreenchange', () => {
+    const on = !!document.fullscreenElement;
+    $('fs').classList.toggle('on', on);
+    $('fs').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+  });
   $('esc').onclick = () => act('back');
   $('bk').onclick = () => act('back');
   addEventListener('resize', () => {
