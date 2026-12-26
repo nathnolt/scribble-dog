@@ -693,6 +693,7 @@
       dmix: 0,
       dset: 63,
       vid: 0,
+      pads: 0,
       calm: +matchMedia('(prefers-reduced-motion:reduce)').matches,
       off: 0,
       diff: 0,
@@ -9862,6 +9863,7 @@
   const accent = () => document.documentElement.style.setProperty('--acc', GAMES[cur].acc),
     panel = (on) => {
       document.body.classList.toggle('playing', !on);
+      document.body.classList.toggle('pads', !!opt.pads);
       $('esc').hidden = on;
     };
   const wrap = (i, n) => ((i % n) + n) % n,
@@ -10494,7 +10496,7 @@
   });
   /* settings, in three short lists. Each can go back to how it came, after a question. Songs, scores and the career are never touched */
   const RESETS = {
-    ctl: ['the controls', 'You may have to set up your mat again', ['off']],
+    ctl: ['the controls', 'You may have to set up your mat again', ['off', 'pads']],
     rule: [
       'the rules',
       'Failing, speeds, zoom, spacing, doubles, timing, help',
@@ -10585,6 +10587,12 @@
       { h: 'Set up the arrows quickly', s: 'Press the four arrows one after another', go: startMap },
       { h: 'Calibrate the timing', s: 'Press along with a beat', go: startCal },
       { h: 'Timing by hand', s: 'Shift it bit by bit', v: opt.off + ' ms', go: () => go(offS()) },
+      val(
+        'Arrow buttons on the screen',
+        opt.pads ? 'You get four buttons while you play' : 'You tap the sides of the screen',
+        on(opt.pads),
+        cyc('pads', 2),
+      ),
       resetG('ctl'),
     ],
   });
@@ -11308,6 +11316,12 @@
     run = r;
     mode = 'play';
     panel(0);
+    if (coarse && !opt.pads && !load('taphint', 0)) {
+      save('taphint', 1);
+      setTimeout(() => {
+        if (mode === 'play') toast('Tap the top, bottom, left or right side of the screen', 6000);
+      }, 300);
+    }
     $('esc').textContent = document.body.classList.contains('touch') ? 'Menu' : 'Menu (Esc)';
     toast('');
   }
