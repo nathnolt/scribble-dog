@@ -749,6 +749,7 @@
     nbuf,
     B = null; // B: the sound bus of the current run
   function audio() {
+    eng.start().catch(() => {});
     if (!ac) {
       ac = new (window.AudioContext || webkitAudioContext)({ latencyHint: 'interactive' });
       wire();
@@ -1651,10 +1652,43 @@
    3. Each candidate is fitted as one steady grid over the whole song, tempo and phase together.
    4. If the song drifts, dynamic programming (Ellis 2007) follows it beat by beat instead. */
   /* ---------- loading songs: the page only downloads and decodes, the worker does the rest ---------- */
+  /* the players and instruments are 2 MB. The first screen does not need them, so they come in after the first press, or when a song asks for them */
+  const LATER = (document.currentScript?.dataset.later || '').split(' ').filter(Boolean);
   const eng = (() => {
     let W = null,
       local = null,
-      n = 0;
+      n = 0,
+      up = null;
+    const files = () =>
+      LATER.length
+        ? Promise.all(
+            LATER.map(
+              (u) =>
+                new Promise((ok, no) => {
+                  const s = document.createElement('script');
+                  s.src = u;
+                  s.onload = ok;
+                  s.onerror = () => {
+                    s.remove();
+                    no(4);
+                  };
+                  document.head.append(s);
+                }),
+            ),
+          )
+        : new Promise((ok) =>
+            document.readyState === 'loading' ? addEventListener('DOMContentLoaded', ok, { once: true }) : ok(),
+          );
+    const start = () =>
+      (up ||= files()
+        .then(() => {
+          boot();
+          if (eng.lib) setTimeout(eng.lib, 60);
+        })
+        .catch((e) => {
+          up = null;
+          throw e;
+        }));
     const wait = {},
       res = {};
     const text = () => {
@@ -1699,58 +1733,64 @@
         wait[i].redo?.();
       }
     }; // no worker here: do it on the page after all
-    try {
-      const u = URL.createObjectURL(
-        new Blob([`${libopenmpt.toString()}\n${ENGINE.toString()}\n(${glue.toString()})()`], { type: 'text/javascript' }),
-      );
-      W = new Worker(u);
-      W.onerror = (e) => {
-        e.preventDefault?.();
-        down();
-      };
-      W.onmessage = (e) => {
-        const q = e.data,
-          w = wait[q.id];
-        if (q.t === 'up') {
-          eng.up = 1;
-          return;
-        }
-        if (!w) return;
-        if (q.t === 'prog') return w.prog?.(q.p);
-        if (q.t === 'part') return w.part?.(q.l, q.r, q.at);
-        delete wait[q.id];
-        q.t === 'ok' ? w.ok(q.o) : w.no(q.x);
-      };
-      W.postMessage({ t: 'init', res: text() });
-    } catch {
-      W = null;
-      local = ENGINE(text());
-    }
-    const ask = (q, move = [], prog, part) =>
-      new Promise((ok, no) => {
-        const id = ++n;
-        if (!W) {
-          let live = () => eng.now !== id;
-          eng.now = id;
-          return Promise.resolve(
-            q.t === 'load' ? local.load(q, prog || (() => {}), live, part) : local.retap(q.key, q.taps),
-          ).then(ok, no);
-        }
-        wait[id] = {
-          ok,
-          no,
-          prog,
-          part,
-          redo: () => {
-            delete wait[id];
-            no('redo');
-          },
+    const boot = () => {
+      try {
+        const u = URL.createObjectURL(
+          new Blob([`${libopenmpt.toString()}\n${ENGINE.toString()}\n(${glue.toString()})()`], { type: 'text/javascript' }),
+        );
+        W = new Worker(u);
+        W.onerror = (e) => {
+          e.preventDefault?.();
+          down();
         };
-        W.postMessage({ ...q, id }, move);
-      });
+        W.onmessage = (e) => {
+          const q = e.data,
+            w = wait[q.id];
+          if (q.t === 'up') {
+            eng.up = 1;
+            return;
+          }
+          if (!w) return;
+          if (q.t === 'prog') return w.prog?.(q.p);
+          if (q.t === 'part') return w.part?.(q.l, q.r, q.at);
+          delete wait[q.id];
+          q.t === 'ok' ? w.ok(q.o) : w.no(q.x);
+        };
+        W.postMessage({ t: 'init', res: text() });
+      } catch {
+        W = null;
+        local = ENGINE(text());
+      }
+    };
+    const ask = (q, move = [], prog, part) =>
+      start().then(
+        () =>
+          new Promise((ok, no) => {
+            const id = ++n;
+            if (!W) {
+              let live = () => eng.now !== id;
+              eng.now = id;
+              return Promise.resolve(
+                q.t === 'load' ? local.load(q, prog || (() => {}), live, part) : local.retap(q.key, q.taps),
+              ).then(ok, no);
+            }
+            wait[id] = {
+              ok,
+              no,
+              prog,
+              part,
+              redo: () => {
+                delete wait[id];
+                no('redo');
+              },
+            };
+            W.postMessage({ ...q, id }, move);
+          }),
+      );
     return {
       up: 0,
       now: 0,
+      start,
       load: (q, move, prog, part) => ask({ t: 'load', ...q }, move, prog, part),
       retap: (key, taps) => ask({ t: 'retap', key, taps }),
       stop() {
@@ -7137,7 +7177,9 @@
     else if (c === 1) hiss(t, 0.025, 0.16, 500, 'lowpass', B.m);
   };
 
-  const titleMusic = () => ac && ac.state === 'running' && opt.song !== 0;
+  /* the title song is for the main menu and the settings. Who is choosing something to play hears songs, or nothing */
+  const choosing = () => nav.length > 1 && ['Choose the music', 'Career', 'Practice'].includes(nav[1].t);
+  const titleMusic = () => !choosing() && ac && ac.state === 'running' && opt.song !== 0;
   function titleRun(live) {
     const same = run?.title && OP && (!opt.opn || OPEN[opt.opn - 1] === OP);
     if (!same) pickOpening();
@@ -7284,11 +7326,11 @@
       sec = b < 8 ? 0 : m >> 5,
       at = top1();
     r.m = m;
-    r.vox = b < 8 ? [] : OP.vox.filter((v) => m >= v.b - 0.02 && m < v.b + v.d + 1.6);
+    r.vox = b < 8 || choosing() ? [] : OP.vox.filter((v) => m >= v.b - 0.02 && m < v.b + v.d + 1.6);
     const n = r.vox.filter((v) => m < v.b + v.d).pop();
     s.px = runPx() || 470;
     s.h = 8;
-    s.dance = sec === 1 ? 1 : n?.how ? 2 : 1;
+    s.dance = choosing() ? 0 : sec === 1 ? 1 : n?.how ? 2 : 1;
     s.sing = n && !n.hum ? now() + 0.05 : 0;
     if (r.kind === 'demo' && titleMusic() && mode === 'levels') preview();
   }
@@ -9459,7 +9501,7 @@
   ];
   for (const d of FREE) d.ok = 1;
   if (NET)
-    setTimeout(async () => {
+    eng.lib = async () => {
       try {
         const z = atob((typeof BIN === 'undefined' ? $('lib').textContent : BIN.lib).trim()),
           b = new Uint8Array(z.length);
@@ -9479,7 +9521,7 @@
       } catch (e) {
         console.warn('library', e);
       }
-    }, 300);
+    };
   const freeS = () => {
     const ok = FREE.filter((d) => d.ok);
     return {
@@ -9742,7 +9784,9 @@
         ? (tone(520, t, 0.07, 0.1, 'triangle'), tone(780, t + 0.05, 0.12, 0.1, 'triangle'))
         : tone(480, t, 0.1, 0.09, 'triangle', 300);
   };
-  const H = () => (innerWidth < 760 ? 56 : 66);
+  const narrow = matchMedia('(max-width:760px)'),
+    low = matchMedia('(min-width:761px) and (max-height:560px)'),
+    H = () => (narrow.matches ? 56 : low.matches ? 52 : 66);
   function draw() {
     // the list on the right, details of the chosen line on the left
     const s = top1();
@@ -9791,7 +9835,10 @@
       b.lastChild.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
     });
     clearTimeout(pvT);
-    if (fresh) roll.c = null;
+    if (fresh) {
+      roll.c = null;
+      roll.hold = 0;
+    }
     mark();
     if (document.activeElement === $('q')) clearTimeout(later);
     else preview();
@@ -9799,14 +9846,16 @@
   /* one marker for the whole list. Its place follows from one number, the cursor, that glides to the chosen line. So nothing can go back and forth */
   const roll = { c: null, t: 0, n: 0 };
   let pvT;
-  function rollTo(c) {
+  function rollTo(c, hold) {
     const l = $('list'),
       h = H(),
-      vh = $('win').clientHeight,
-      n = l.children.length,
-      y = n * h < vh ? 0 : clamp(vh / 2 - h / 2 - c * h, vh - n * h, 0);
-    l.style.top = y + 'px';
-    $('hl').style.transform = `translateY(${y + c * h}px)`;
+      w = $('win'),
+      n = l.children.length;
+    $('hl').style.transform = `translateY(${c * h}px)`;
+    if (!hold) {
+      const y = clamp(c * h + h / 2 - w.clientHeight / 2, 0, max(0, w.scrollHeight - w.clientHeight));
+      if (abs(w.scrollTop - y) > 0.5) w.scrollTop = y;
+    }
     for (let i = max(0, Math.floor(c) - 9); i < min(n, c + 10); i++) {
       const d = abs(i - c);
       l.children[i].style.setProperty('--x', (d < 1 ? 13.4 * d : min(40, 12 + d * d * 1.4)).toFixed(1) + 'px');
@@ -9820,18 +9869,19 @@
     if (!s?.X || roll.c === null || roll.c === s.i || mode !== 'levels') return;
     roll.c += (s.i - roll.c) * (1 - Math.exp(-dt * 24));
     if (abs(s.i - roll.c) < 0.012) roll.c = s.i;
-    rollTo(roll.c);
+    rollTo(roll.c, roll.hold);
   }
   function mark(quick) {
     land();
     const s = top1(),
-      n = s.X.length;
+      n = s.X.length,
+      same = roll.c === s.i;
     [...$('list').children].forEach((b, i) => b.setAttribute('aria-current', i === s.i));
     if (roll.c === null || abs(s.i - roll.c) > 6 || opt.calm) {
       roll.c = s.i;
       for (const b of $('list').children) b.style.setProperty('--x', '40px');
     }
-    rollTo(roll.c);
+    rollTo(roll.c, roll.hold || same);
     if (!quick) side(curIt());
     $('more').textContent =
       n > 8 ? `${s.X.slice(0, s.i + 1).filter((x) => !x.lab).length} of ${s.X.filter((x) => !x.lab).length}` : '';
@@ -9841,6 +9891,7 @@
     const s = top1();
     if (ask) return;
     if (s.vol) return nudge(-5 * Math.sign(v));
+    roll.hold = 0;
     do s.i = wrap(s.i + v, s.X.length);
     while (s.X[s.i].lab);
     ui(0);
@@ -10978,11 +11029,19 @@
       T0 = d && trk?.sid === d.key ? trk : null,
       t = T0 && (s.hard || s.vol || s.ow) ? atSpeed(T0) : T0,
       E = d && ear?.key === d.key ? ear : null,
-      ok = live && (t || lv !== undefined);
+      ok = live && (t || lv !== undefined),
+      ok1 = live;
     clearTimeout(later);
     document.body.classList.toggle('home', !!s.home);
     if (SOLO && !d && lv === undefined && !(s.over || s.still)) {
       // no song chosen here: the title song goes on
+      // a song that plays stays on while you look through the lists
+      if (choosing() && ok1 && run?.kind === 'prev' && !run.title && beat(run) < run.end) {
+        job++;
+        abortF?.abort();
+        busyK = null;
+        return;
+      }
       const on = titleMusic();
       if (!run?.title || (run.kind === 'prev') !== on) {
         if (ac) bus(1);
@@ -11100,7 +11159,7 @@
     run = r;
     mode = 'play';
     panel(0);
-    $('esc').textContent = 'Menu (Esc)';
+    $('esc').textContent = document.body.classList.contains('touch') ? 'Menu' : 'Menu (Esc)';
     toast('');
   }
   function skip(r) {
@@ -11841,6 +11900,7 @@
   $('win').addEventListener(
     'wheel',
     (e) => {
+      if (!top1()?.vol) return;
       e.preventDefault();
       wy += e.deltaY;
       while (abs(wy) > 50) {
@@ -11850,26 +11910,33 @@
     },
     { passive: false },
   );
-  let ty = null,
-    slid = 0;
-  $('win').addEventListener('pointerdown', (e) => {
-    ty = e.pointerType === 'mouse' ? null : e.clientY;
-    slid = 0;
-  });
-  $('win').addEventListener('pointermove', (e) => {
-    if (ty === null) return;
-    while (abs(e.clientY - ty) > 40) {
-      const v = ty > e.clientY ? 1 : -1;
-      move(v);
-      ty -= 40 * v;
-      slid = 1;
+  const touch = (on) => {
+    if (document.body.classList.contains('touch') !== on) {
+      document.body.classList.toggle('touch', on);
+      if (top1()?.X)
+        requestAnimationFrame(() => {
+          roll.c = null;
+          mark(1);
+        });
     }
-  });
+  };
+  if (coarse) document.body.classList.add('touch');
+  addEventListener('pointerdown', (e) => touch(e.pointerType === 'touch' || (e.pointerType === 'pen' && coarse)), true);
+  for (const b of $('pads').children) {
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      b.classList.add('on');
+      act(b.dataset.k);
+    });
+    for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => b.classList.remove('on'));
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   $('q').addEventListener('input', (e) => top1()?.type?.(e.target.value));
   $('win').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b || slid) return;
+    if (!b) return;
     audio();
+    roll.hold = 1;
     woke = 1;
     b.blur();
     if (ask) {
@@ -11908,7 +11975,11 @@
   $('esc').onclick = () => act('back');
   $('bk').onclick = () => act('back');
   addEventListener('resize', () => {
-    if (top1()?.X) mark();
+    if (top1()?.X) {
+      roll.c = null;
+      roll.hold = 0;
+      mark();
+    }
   });
 
   /* ---------- frame ---------- */
@@ -11970,7 +12041,7 @@
       const r = run,
         q = beat(r),
         v = [X0, X1, Y0, Y1];
-      const Z = farAway(r),
+      const Z = farAway(r) * (h > w * 1.2 && mode === 'play' ? 1.28 : 1),
         wx = (x, a) => a + (x - a) / Z,
         s1 = s;
       {
