@@ -9045,6 +9045,7 @@
       one = s.d ? vidOk(s.d) : s.hard && s.lv !== undefined ? 2 : null,
       on = one !== null || s.X.some((x) => x.vid !== undefined);
     e.hidden = !on;
+    e.classList.toggle('one', one !== null);
     if (on)
       e.innerHTML =
         one !== null
@@ -9916,9 +9917,11 @@
         ? (tone(520, t, 0.07, 0.1, 'triangle'), tone(780, t + 0.05, 0.12, 0.1, 'triangle'))
         : tone(480, t, 0.1, 0.09, 'triangle', 300);
   };
-  const narrow = matchMedia('(max-width:760px)'),
-    low = matchMedia('(min-width:761px) and (max-height:560px)'),
-    H = () => (narrow.matches ? 56 : low.matches ? 52 : 66);
+  let rowH = 66;
+  const H = () => rowH,
+    rowSize = () => {
+      rowH = parseFloat(getComputedStyle($('win')).getPropertyValue('--row')) || 66;
+    }; // how high a line is, the style sheet decides
   function draw() {
     // the list on the right, details of the chosen line on the left
     const s = top1();
@@ -10011,6 +10014,7 @@
   }
   function mark(quick) {
     land();
+    rowSize();
     const s = top1(),
       n = s.X.length,
       same = roll.c === s.i;
@@ -10052,7 +10056,8 @@
     const s = top1(),
       g = GAMES[cur],
       el = $('side');
-    let h = '';
+    let h = '',
+      info = 0;
     if (s.vol);
     else if (s.card) h = s.card();
     else {
@@ -10064,10 +10069,11 @@
       } else if ((s.lv ?? x?.lv) !== undefined) {
         const i = s.lv ?? x.lv;
         h = `<h2>${esc(g.lv[i][0])}</h2><p>${Math.round(g.lv[i][4] * TEMPO[curDf()])} beats a minute, played by the page itself</p>${numbers(null, i)}${bests(i)}`;
-      } else if (x?.info) h = `<h2>${esc(x.h)}</h2><p>${esc(x.info)}</p>`;
+      } else if (x?.info) ((info = 1), (h = `<h2>${esc(x.h)}</h2><p>${esc(x.info)}</p>`));
     }
     el.innerHTML = h;
     el.hidden = !h;
+    el.classList.toggle('info', !!info);
   }
   const bests = (k) => {
     const g = GAMES[cur];
