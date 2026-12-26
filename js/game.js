@@ -5992,7 +5992,7 @@
     t: 'How hard?',
     sub: drillN({ ids }),
     i: 0,
-    card: () => drillCard({ ids, i: min(4, top1().i) }),
+    card: () => drillCard({ ids, i: clamp(rowI(), 0, 4) }),
     L: () => DIFN.map((h, i) => ({ h, s: drillT({ ids, i }).join('. '), go: () => go({ ...sources(), drill: { ids, i } }) })),
   });
   const drillGo = (d, lv, f) => ({
@@ -6389,7 +6389,7 @@
       sub: T.name,
       still: 1,
       wide: 1,
-      card: () => V[min(V.length - 1, top1().i)][2](),
+      card: () => V[clamp(rowI(), 0, V.length - 1)][2](),
       L: () => [
         ...V.map(([h, s]) => ({
           h,
@@ -9022,6 +9022,7 @@
     t: 'Which songs?',
     sub: first ? 'You can change this later in Settings' : 'For videos and streams',
     vq: 1,
+    first,
     i: first ? 0 : opt.vid ? 1 : 0,
     L: () =>
       [0, 1].map((v) => ({
@@ -9113,8 +9114,8 @@
       s = { t, sub: who, pg: [a], i: 0, L: () => [...(a.L.length ? [rndIt(a.L, 'One of these')] : []), ...pgRows(a, who)] };
     setTimeout(async () => {
       await a.get();
-      if (a.L.length && s.i === 0) {
-        s.i = 1;
+      if (a.L.length && s.i === s.bk) {
+        s.i++;
         s.rl = null;
         a.show();
       }
@@ -9229,7 +9230,6 @@
             },
           ]
         : []),
-      { h: 'Back', go: leave, act: 1 },
     ],
   });
 
@@ -9282,7 +9282,7 @@
         pn = [];
         s.pg = [];
         done = 0;
-        s.i = 0;
+        s.i = s.bk || 0;
         draw();
       },
       run(v) {
@@ -9392,7 +9392,7 @@
                       go({
                         t: 'The Mod Archive',
                         sub: 'Opens their page. Download it, then drop it here',
-                        L: () => [modWeb(), ...ARCH.map((d) => ({ vid: 0, h: d.t, s: d.a, go: () => openWeb(d.link) }))],
+                        L: () => [modWeb(), ...ARCH.map((d) => ({ vid: 0, song: 1, h: d.t, s: d.a, go: () => openWeb(d.link) }))],
                       }),
                     info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
                   },
@@ -9922,13 +9922,33 @@
     rowSize = () => {
       rowH = parseFloat(getComputedStyle($('win')).getPropertyValue('--row')) || 66;
     }; // how high a line is, the style sheet decides
+  /* every page below the main menu starts with a line to go back. The cursor still begins on the first real choice.
+   Not on a slider, and not where one of the choices already goes back */
+  const rowI = (s = top1()) => s.i - (s.bk ? 1 : 0),
+    pickAt = (s) => {
+      if (s.pick && rowI(s) >= 0) s.pick(rowI(s));
+    };
+  function rowsOf(s) {
+    const X = s.L();
+    if (s.bk === undefined) {
+      s.bk = nav.length > 1 && !s.vol && !s.over && !s.first && !X.some((x) => x.go === leave && /^(Back|No)/.test(x.h)) ? 1 : 0;
+      s.i += s.bk;
+    }
+    if (s.bk) {
+      const p = nav[nav.length - 2];
+      X.unshift({ h: '◀ Back', s: p?.home ? 'Main menu' : p?.t || '', go: leave, act: 1, bk: 1 });
+    }
+    return X;
+  }
+  /* a song: a click chooses it, so that you can hear it. The next click takes it. Every other line goes at the first click */
+  const isSong = (x) => !!(x.song || x.roll || x.d || (x.lv !== undefined && x.car === undefined));
   function draw() {
     // the list on the right, details of the chosen line on the left
     const s = top1();
-    s.X = s.L();
+    s.X = rowsOf(s);
     s.i = clamp(s.i, 0, s.X.length - 1);
     if (s.X[s.i]?.lab) s.i += s.i + 1 < s.X.length ? 1 : -1;
-    if (s.pick) s.pick(s.i);
+    pickAt(s);
     paused = false;
     if (mode !== 'levels') lock = now() + 0.12;
     mode = 'levels';
@@ -9954,7 +9974,8 @@
         ...s.X.map((_, i) => {
           const b = document.createElement('button');
           b.dataset.i = i;
-          b.innerHTML = '<span><b></b><small></small><em hidden></em></span><i></i>';
+          b.innerHTML =
+            '<span><b></b><small></small><em hidden></em></span><i></i><svg class="nt" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><ellipse cx="6" cy="18" rx="3.2" ry="2.6"/><ellipse cx="17" cy="16" rx="3.2" ry="2.6"/></svg>';
           return b;
         }),
       );
@@ -9971,8 +9992,21 @@
         e.dataset.v = x.vid;
         e.textContent = VID[x.vid];
       }
-      b.lastChild.textContent = x.v !== undefined ? x.v : x.d ? score(GAMES[cur], x.d.key, curDf()) : x.go && !x.act ? '▶' : '';
-      b.lastChild.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
+      const nt = isSong(x),
+        r = b.children[1];
+      b.classList.toggle('song', nt);
+      b.classList.toggle('bk', !!x.bk);
+      r.textContent =
+        x.v !== undefined
+          ? nt && x.v === '▶'
+            ? ''
+            : x.v
+          : x.d
+            ? score(GAMES[cur], x.d.key, curDf())
+            : x.go && !x.act
+              ? '▶'
+              : '';
+      r.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
     });
     clearTimeout(pvT);
     if (SOLO) vidLeg(s);
@@ -10026,7 +10060,9 @@
     rollTo(roll.c, roll.hold || same);
     if (!quick) side(curIt());
     $('more').textContent =
-      n > 8 ? `${s.X.slice(0, s.i + 1).filter((x) => !x.lab).length} of ${s.X.filter((x) => !x.lab).length}` : '';
+      n > 8
+        ? `${s.X.slice(0, s.i + 1).filter((x) => !x.lab && !x.bk).length} of ${s.X.filter((x) => !x.lab && !x.bk).length}`
+        : '';
   }
   /* the marker goes first. The card and the music follow a moment later, when the cursor rests */
   function move(v) {
@@ -10037,7 +10073,7 @@
     do s.i = wrap(s.i + v, s.X.length);
     while (s.X[s.i].lab);
     ui(0);
-    if (s.pick) s.pick(s.i);
+    pickAt(s);
     mark(1);
     clearTimeout(pvT);
     pvT = setTimeout(() => {
@@ -10408,7 +10444,7 @@
                   ui(1);
                   nav.pop();
                   const t = top1();
-                  if (t.t === 'Career') t.i = 0;
+                  if (t.t === 'Career') t.i = t.bk || 0;
                   draw();
                   toast('Career starts from the beginning again');
                 },
@@ -10601,14 +10637,16 @@
     t: 'Buttons',
     sub: 'Controls',
     card: () => {
-      const a = ACTS[top1().i];
-      return a
-        ? `<h2>${esc(a[1])}</h2><p>${
-            of(a[0])
-              .map((k) => esc(keyN(k)))
-              .join('<br>') || 'No button yet'
-          }</p>`
-        : '<h2>Standard buttons</h2><p>Undo all changes.</p>';
+      const a = ACTS[rowI()];
+      return rowI() < 0
+        ? ''
+        : a
+          ? `<h2>${esc(a[1])}</h2><p>${
+              of(a[0])
+                .map((k) => esc(keyN(k)))
+                .join('<br>') || 'No button yet'
+            }</p>`
+          : '<h2>Standard buttons</h2><p>Undo all changes.</p>';
     },
     L: () => [
       ...ACTS.map(([a, n]) => ({ h: n, s: of(a).map(keyN).join(', ') || 'No button yet', go: () => go(keyS(a)) })),
@@ -12112,7 +12150,24 @@
     if (s.X[i]?.lab) return;
     if (s.i !== i) {
       s.i = i;
-      if (s.pick) s.pick(i);
+      pickAt(s);
+      if (isSong(s.X[i])) {
+        ui(0);
+        mark();
+        clearTimeout(pvT);
+        pvT = setTimeout(() => {
+          if (mode === 'levels' && top1() === s) preview();
+        }, 60);
+        const n = load('twice', 0);
+        if (n < 2)
+          setTimeout(() => {
+            if (mode === 'levels' && top1() === s && s.i === i) {
+              save('twice', n + 1);
+              toast((document.body.classList.contains('touch') ? 'Tap' : 'Click') + ' the song again to choose it', 4000);
+            }
+          }, 900);
+        return;
+      }
       mark();
     }
     enter();
