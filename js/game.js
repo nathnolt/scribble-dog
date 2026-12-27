@@ -3219,7 +3219,7 @@
         ['A balloon: pop it ▶', 'RR'],
         ['A bee dives from above: bark at it ◀', 'LL'],
       ],
-      [['All four, mixed', 'x']],
+      [],
       [
         ['Balloon up high: jump and pop, ▲ ▶ together', '00'],
         ['A bee in the sand: dig and bark, ▼ ◀ together', '11'],
@@ -8951,7 +8951,7 @@
   const songRows = (L, sub) =>
     parts(L.length > SPLIT ? [...L].sort(byName) : L, sub, (d) =>
       d.lv !== undefined
-        ? { lv: d.lv, vid: 2, h: d.t, s: d.a, go: () => pickLv(d.lv) }
+        ? { lv: d.lv, h: d.t, s: d.a, go: () => pickLv(d.lv) }
         : songIt(
             d,
             L.filter((x) => x.lv === undefined),
@@ -9006,8 +9006,8 @@
         ? `<p class="dim">Videos: listed as public domain, but not checked one by one.${d.page ? ` <a href="${esc(d.page)}" target="_blank" rel="noopener">See the licence</a>` : ''}</p>`
         : `<p class="dim">Videos: ${d.key[0] === 'o' || d.key[0] === 'x' ? 'only if you may use this song yourself.' : 'ask the artist first.'}</p>`;
   };
-  /* the chip behind a title: the worst one of the songs behind it */
-  const VID = ['Ask first', 'Not checked', 'Video OK'],
+  /* the chip behind the title of a group: the worst one of the songs in it. Only for who asked for free songs */
+  const VID = ['Maybe copyright', 'Maybe copyright', 'No copyright'],
     vidMin = (l) => l.reduce((m, d) => min(m, d.lv !== undefined ? 2 : vidOk(d)), 2);
   const VQ = ["All songs, I don't care", 'Only free songs, I want to make a video'];
   const vidSet = (v) => {
@@ -9016,7 +9016,7 @@
     save('vidq', 1);
   };
   const vidMsg = () =>
-    toast(opt.vid ? 'Now you only see free music. “Video OK” is the safest choice' : 'All music is there', 4500);
+    toast(opt.vid ? 'Now you only see free music. “No copyright” is the safest choice' : 'All music is there', 4500);
   /* the question. It comes once by itself, at the very first start, and it is in the main menu, the settings and Choose the music */
   const vidS = (first) => ({
     t: 'Which songs?',
@@ -9031,27 +9031,57 @@
         v: !first && !!opt.vid === !!v ? '✓' : '',
         go: () => {
           vidSet(v);
+          if (first) {
+            save('tutq', 1);
+            nav.pop();
+            go(tutS());
+            return;
+          }
           if (nav.length > 1) leave();
           vidMsg();
         },
         info: v
-          ? 'Hides music that belongs to someone: The Mod Archive and Audius. Your own files stay under Your music, but not in Random and Search. YouTube can still make a mistake: then dispute the claim with the link on the card of the song.'
-          : 'You see everything. Every song and every list still shows if it is fine for a video: Video OK, Not checked, or Ask first.',
+          ? 'Hides music that belongs to someone: The Mod Archive and Audius. Every group of songs gets a label: No copyright, or Maybe copyright. Your own files stay under Your music, but not in Random and Search. YouTube can still make a mistake: then dispute the claim with the link on the card of the song.'
+          : 'You see everything, without labels. The card of a song still says if you may use it in a video.',
       })),
+  });
+  /* the second question for a new player */
+  const tutS = () => ({
+    t: 'Do you want to play the tutorial?',
+    first: 1,
+    vq: 1,
+    i: 0,
+    L: () => [
+      {
+        h: 'Yes',
+        s: 'Learn the 10 moves in about 2 minutes',
+        go: () =>
+          play(3, 'prac').then(() => {
+            if (mode === 'play') {
+              save('tutq', 0);
+              nav.pop();
+            }
+          }),
+      },
+      {
+        h: 'I already know how to play',
+        s: 'It is also in the main menu',
+        act: 1,
+        v: '▶',
+        go: () => {
+          save('tutq', 0);
+          leave();
+        },
+      },
+    ],
   });
   const vidL = () => ({ h: 'Songs for videos', s: VQ[opt.vid ? 1 : 0], v: opt.vid ? 'Free only' : 'All', go: () => go(vidS()) });
   /* the legend under the list */
   function vidLeg(s) {
-    const e = $('leg'),
-      one = s.d ? vidOk(s.d) : s.hard && s.lv !== undefined ? 2 : null,
-      on = one !== null || s.X.some((x) => x.vid !== undefined);
+    const on = !!opt.vid && s.X.some((x) => x.vid !== undefined),
+      e = $('leg');
     e.hidden = !on;
-    e.classList.toggle('one', one !== null);
-    if (on)
-      e.innerHTML =
-        one !== null
-          ? `<em data-v="${one}">${VID[one]}</em>${['This song belongs to someone. For a video, ask the artist', 'Listed as free, but nobody checked this song', 'You may use this song in a video'][one]}`
-          : 'The labels say if you may use a song in a video';
+    if (on) e.textContent = 'No copyright: fine to use in a video';
   }
   let wildL = null;
   const wildD = () => {
@@ -9392,7 +9422,7 @@
                       go({
                         t: 'The Mod Archive',
                         sub: 'Opens their page. Download it, then drop it here',
-                        L: () => [modWeb(), ...ARCH.map((d) => ({ vid: 0, song: 1, h: d.t, s: d.a, go: () => openWeb(d.link) }))],
+                        L: () => [modWeb(), ...ARCH.map((d) => ({ song: 1, h: d.t, s: d.a, go: () => openWeb(d.link) }))],
                       }),
                     info: 'These classics may be downloaded, but not packed into this game. In the downloaded game they play by themselves.',
                   },
@@ -9701,7 +9731,6 @@
       }),
       {
         h: 'Surprise me',
-        vid: 0,
         s: 'Any tune out of the archive',
         v: '▶',
         roll: surprise,
@@ -9987,7 +10016,7 @@
       b.classList.toggle('lk', !!x.lock);
       b.classList.toggle('lab', !!x.lab);
       b.classList.toggle('add', !!x.add);
-      e.hidden = x.vid === undefined;
+      e.hidden = x.vid === undefined || !opt.vid;
       if (!e.hidden) {
         e.dataset.v = x.vid;
         e.textContent = VID[x.vid];
@@ -10010,6 +10039,8 @@
     });
     clearTimeout(pvT);
     if (SOLO) vidLeg(s);
+    document.body.classList.toggle('ask', !!s.first);
+    if ($('toast').textContent.startsWith('Tap the top')) toast('');
     if (fresh) {
       roll.c = null;
       roll.hold = 0;
@@ -10176,13 +10207,7 @@
     card: homeCard,
     L: () => GAMES.map((g) => ({ h: g.name, s: btnName(g) + ', ' + g.tag.toLowerCase(), go: () => go(sources()) })),
   });
-  const songIt = (d, L) => ({
-    d,
-    vid: vidOk(d),
-    h: d.t,
-    s: d.a + (d.b ? ', ' + Math.round(d.b) + ' bpm' : ''),
-    go: () => pickSong(d, L),
-  });
+  const songIt = (d, L) => ({ d, h: d.t, s: d.a + (d.b ? ', ' + Math.round(d.b) + ' bpm' : ''), go: () => pickSong(d, L) });
   let ctx = null; // the list the song came from, for Next song
   function pickSong(d, L) {
     ctx = { L: L || [d], d };
@@ -10522,7 +10547,6 @@
       },
       ...GAMES[cur].lv.map((l, i) => ({
         lv: i,
-        vid: SOLO ? 2 : undefined,
         h: l[0],
         s: (SOLO ? STYN[l[1]] + ', ' : '') + Math.round(l[4] * TEMPO[curDf()]) + ' beats a minute',
         v: score(GAMES[cur], i, curDf()) || '▶',
@@ -12438,6 +12462,9 @@
   home();
   if (SOLO && !load('vidq', 0)) {
     nav.push(vidS(1));
+    draw();
+  } else if (SOLO && load('tutq', 0)) {
+    nav.push(tutS());
     draw();
   }
   frame();
