@@ -726,6 +726,7 @@
       gap: 0,
       dbl: 1,
       cam: 1,
+      drift: 1,
       song: 1,
       opn: 0,
       vol: 100,
@@ -4593,11 +4594,13 @@
     const wav = (x, y, A) => sin(x * 0.009 + (Q * PI) / 2 + y * 0.021) * A + sin(x * 0.022 - (Q * PI) / 4 + y * 0.05) * A * 0.5;
     const gy = (x) =>
       cm * (rw(x) * (18 + 44 * wv) + wv * 27 * sin(x * 0.0095 + (Q * PI) / 2) + wv * wv * 13 * sin(x * 0.024 - b * PI));
-    const line = (y, A, w, c) => {
+    const line = (y, A, w, c, D = DEEP.paper) => {
+      const e = spread(D);
       C.beginPath();
-      for (let x = X0 - 20; x <= X1 + 40; x += 32) {
-        const v = y + wav(x, y, A) + rw(x) * (7 + 30 * wv) * cm;
-        x > X0 - 20 ? C.lineTo(x, v) : C.moveTo(x, v);
+      for (let x = X0 - 20 - e, on = 0; x <= X1 + 40 + e; x += 32) {
+        const p = point3(x, y + wav(x, y, A) + rw(x) * (7 + 30 * wv) * cm, D);
+        on ? C.lineTo(...p) : C.moveTo(...p);
+        on = 1;
       }
       C.lineWidth = w;
       C.strokeStyle = c;
@@ -4617,26 +4620,30 @@
       C.drawImage(fbk, X0, Y0, X1 - X0, Y1 - Y0);
       C.restore();
     }
-    if (tr > 0.3 && !opt.calm) {
-      const al = clamp((tr - 0.3) * 2.6);
-      for (let i = 0; i < 11; i++) {
-        const q = (i + b * 0.5) % 11;
-        C.globalAlpha = al * 0.75 * clamp((11 - q) / 3);
-        C.beginPath();
-        C.arc(1010, 120, 40 + q * 112, 0, 7);
-        C.lineWidth = 30 + 14 * bp;
-        C.strokeStyle = hue(i * 98 + H * 2, 95, 74);
-        C.stroke();
-      }
-      C.globalAlpha = 1;
-    }
-    if (tr > 0.65 && !opt.calm) {
-      C.globalAlpha = (tr - 0.65) * 1.5;
-      for (let i = 0; i < 14; i++)
-        at(1010, 120, () => el(210 + 30 * bp, 0, 120, 26, hue(i * 51 + H * 4, 95, 72)), (i * 2 * PI) / 14 + b * 0.16);
-      C.globalAlpha = 1;
-    }
-    for (let y = Math.floor(Y0 / 42) * 42 + 8; y < Y1 + 30; y += 42)
+    if (tr > 0.3 && !opt.calm)
+      stand(1010, 120, DEEP.sun, () => {
+        const al = clamp((tr - 0.3) * 2.6);
+        for (let i = 0; i < 11; i++) {
+          const q = (i + b * 0.5) % 11;
+          C.globalAlpha = al * 0.75 * clamp((11 - q) / 3);
+          C.beginPath();
+          C.arc(1010, 120, 40 + q * 112, 0, 7);
+          C.lineWidth = 30 + 14 * bp;
+          C.strokeStyle = hue(i * 98 + H * 2, 95, 74);
+          C.stroke();
+        }
+        C.globalAlpha = 1;
+      });
+    if (tr > 0.65 && !opt.calm)
+      stand(1010, 120, DEEP.sun, () => {
+        C.globalAlpha = (tr - 0.65) * 1.5;
+        for (let i = 0; i < 14; i++)
+          at(1010, 120, () => el(210 + 30 * bp, 0, 120, 26, hue(i * 51 + H * 4, 95, 72)), (i * 2 * PI) / 14 + b * 0.16);
+        C.globalAlpha = 1;
+      });
+    const ey = view.on ? (Y1 - Y0) * 0.3 : 0,
+      hid = view.on ? (X1 - X0) * 0.1 : 0;
+    for (let y = Math.floor((Y0 - ey) / 42) * 42 + 8; y < Y1 + 30 + ey; y += 42)
       line(
         y,
         34 * wv * cm,
@@ -4654,14 +4661,14 @@
       C.globalAlpha = 1;
     }
     C.beginPath();
-    for (let y = Y0 - 20; y <= Y1 + 40; y += 30) {
-      const x = X0 + 47 + sin(y * 0.014 + (Q * PI) / 2) * 15 * wv * cm;
-      y < Y0 ? C.moveTo(x, y) : C.lineTo(x, y);
+    for (let y = Y0 - 20 - ey; y <= Y1 + 40 + ey; y += 30) {
+      const p = point3(X0 - hid + 47 + sin(y * 0.014 + (Q * PI) / 2) * 15 * wv * cm, y, DEEP.page);
+      y < Y0 - ey ? C.moveTo(...p) : C.lineTo(...p);
     }
     C.lineWidth = 3;
     C.strokeStyle = '#f2a3ad';
     C.stroke();
-    for (let y = Y0 + 70; y < Y1; y += 150) el(X0 + 22, y, 10, 10, '#d9dde2');
+    for (let y = Y0 + 70; y < Y1; y += 150) el(...point3(X0 - hid + 22, y, DEEP.page), 10, 10, '#d9dde2');
     const far = (c, h, l = 80) => (tr < 0.12 ? c : hue(h + H * 3, 85, l)),
       up = 30 * wv * bp;
     let SC = 0; // how much the scenery bends
@@ -4753,127 +4760,178 @@
       );
     // far doodles
     SC = 17 * wv * cm;
-    rep(Q * 22, 420, (x, q, n) => {
-      k(
-        [
-          [x, GY],
-          [x + 50, GY - 90],
-          [x + 90, GY - 150 - q * 5 - up],
-          [x + 130, GY - 110],
-          [x + 190, GY - 190 - q * 4 - up * 1.6],
-          [x + 245, GY - 95],
-          [x + 300, GY],
-        ],
-        3,
-        '#8fa6d8',
-        far('#cfe9c9', n * 67),
-      );
-    });
+    const far3 = [],
+      put3 = (D, x, y, f) => far3.push([D, x, y, f]); // everything with its distance; the furthest is drawn first
+    C.save();
+    if (view.on) {
+      // what is far away disappears behind the road when the camera is low. When it is high, the ground between the road and the mountains shows
+      C.beginPath();
+      C.moveTo(X1 + 900, Y0 - 900);
+      C.lineTo(X0 - 900, Y0 - 900);
+      const e = spread(0);
+      for (let x = X0 - e - 200, q = 0; x <= X1 + e + 200; x += 40) {
+        const p = point3(x, GY + gy(x), 0);
+        if (!q++) C.lineTo(X0 - 900, p[1]);
+        C.lineTo(...p);
+      }
+      C.lineTo(X1 + 900, Y1);
+      C.closePath();
+      C.clip();
+      if (v3.sd < -0.004) {
+        const F = (D) => {
+            const e = spread(D) + 300;
+            return [point3(X0 - e, GY, D), point3(X1 + e, GY, D)];
+          },
+          n = F(0),
+          f = F(-1800);
+        C.beginPath();
+        for (const p of [n[0], n[1], f[1], f[0]]) C.lineTo(...p);
+        C.closePath();
+        C.fillStyle = tr > 0.03 ? hue(H, 95, 99 - 13 * tr) : PAPER;
+        C.fill();
+        for (let i = 1; i <= 9; i++) {
+          const [a, z] = F(-22 * i * i);
+          C.beginPath();
+          C.moveTo(...a);
+          C.lineTo(...z);
+          C.lineWidth = 2 + 2 * tr;
+          C.strokeStyle = tr < 0.02 ? '#bcd7f2' : hue(212 + i * 30 * tr + H * 3, 75, 78);
+          C.stroke();
+        }
+      }
+    }
+    rep3(-1700, Q * 22, 420, (x, q, n) =>
+      put3(-1150 - q * 45, x + 150, GY, () =>
+        k(
+          [
+            [x, GY],
+            [x + 50, GY - 90],
+            [x + 90, GY - 150 - q * 5 - up],
+            [x + 130, GY - 110],
+            [x + 190, GY - 190 - q * 4 - up * 1.6],
+            [x + 245, GY - 95],
+            [x + 300, GY],
+          ],
+          3,
+          '#8fa6d8',
+          far('#cfe9c9', n * 67),
+        ),
+      ),
+    );
     const sx = 1010;
-    ring(sx, 120, 46 + 10 * bp * wv, far('#ffd84a', 50, 66));
-    for (let i = 0; i < 10; i++) {
-      const a = i * 0.628 + Q * (0.1 + 0.5 * tr),
-        z = 1 + 0.4 * wv * bp;
-      k(
-        [
-          [sx + cos(a) * 62, 120 + sin(a) * 62],
-          [sx + cos(a) * 84 * z, 120 + sin(a) * 84 * z],
-        ],
-        5,
-        '#ffb52e',
-      );
-    }
-    if (tr > 0.35)
-      k(
-        Array.from({ length: 26 }, (_, i) => {
-          const a = i * 0.5 + b * 1.6;
-          return [sx + cos(a) * i * 1.7, 120 + sin(a) * i * 1.7];
-        }),
-        4,
-        '#e0503c',
-      );
-    else {
-      el(sx - 15, 114, 4, 5.5, PEN);
-      el(sx + 15, 114, 4, 5.5, PEN);
-      S(
-        [
-          [sx - 13, 128],
-          [sx, 138 + 4 * bp],
-          [sx + 13, 128],
-        ],
-        4,
-        PEN,
-        0,
-        1,
-      );
-    }
-    rep(Q * 50, 560, (x, q, n) => {
-      const y = 110 + q * 7;
-      S(
-        [
-          [x - 4, y + 4],
-          [x + 10, y - 28],
-          [x + 42, y - 30],
-          [x + 66, y - 54],
-          [x + 100, y - 32],
-          [x + 134, y - 26],
-          [x + 148, y + 4],
-          [x + 70, y + 10],
-        ],
-        4,
-        '#8fa6d8',
-        far('#e6f3ff', n * 90, 86),
-      );
-    });
-    rep(Q * 130, 330, (x, q, n) => {
-      const w = sin(b * PI) * 18 * wv;
-      if (q % 2) {
+    put3(DEEP.sun, sx, 120, () => {
+      ring(sx, 120, 46 + 10 * bp * wv, far('#ffd84a', 50, 66));
+      for (let i = 0; i < 10; i++) {
+        const a = i * 0.628 + Q * (0.1 + 0.5 * tr),
+          z = 1 + 0.4 * wv * bp;
         k(
           [
-            [x, GY],
-            [x + 2 + w * 0.6, GY - 70],
+            [sx + cos(a) * 62, 120 + sin(a) * 62],
+            [sx + cos(a) * 84 * z, 120 + sin(a) * 84 * z],
           ],
-          6,
-          '#8a5a3a',
+          5,
+          '#ffb52e',
         );
-        ring(
-          x + 2 + w,
-          GY - 104 - up * 0.5,
-          40 + q + 8 * bp * wv,
-          tr < 0.12 ? '#8ed081' : hue(118 + 26 * sin(b * 0.4 + n), 55, 66),
+      }
+      if (tr > 0.35)
+        k(
+          Array.from({ length: 26 }, (_, i) => {
+            const a = i * 0.5 + b * 1.6;
+            return [sx + cos(a) * i * 1.7, 120 + sin(a) * i * 1.7];
+          }),
           4,
+          '#e0503c',
+        );
+      else {
+        el(sx - 15, 114, 4, 5.5, PEN);
+        el(sx + 15, 114, 4, 5.5, PEN);
+        S(
+          [
+            [sx - 13, 128],
+            [sx, 138 + 4 * bp],
+            [sx + 13, 128],
+          ],
+          4,
+          PEN,
+          0,
           1,
-          10,
         );
-      } else {
-        k(
-          [
-            [x, GY],
-            [x + w * 0.5, GY - 34],
-          ],
-          4,
-          '#4d9a4a',
-        );
-        for (let i = 0; i < 5; i++)
-          ring(
-            x + w * 0.5 + cos(i * 1.257 + b * tr * 2) * (11 + 8 * tr * bp),
-            GY - 42 + sin(i * 1.257 + b * tr * 2) * (11 + 8 * tr * bp),
-            7 + 3 * tr,
-            CRAY[q % 5],
-            3,
-            1,
-            6,
-          );
-        ring(x + w * 0.5, GY - 42, 5, '#ffd84a', 3, 1, 6);
       }
     });
+    rep3(-1370, Q * 50, 560, (x, q, n) => {
+      const y = 110 + q * 7;
+      put3(-650 - ((q * 5) % 13) * 60, x + 70, y, () =>
+        S(
+          [
+            [x - 4, y + 4],
+            [x + 10, y - 28],
+            [x + 42, y - 30],
+            [x + 66, y - 54],
+            [x + 100, y - 32],
+            [x + 134, y - 26],
+            [x + 148, y + 4],
+            [x + 70, y + 10],
+          ],
+          4,
+          '#8fa6d8',
+          far('#e6f3ff', n * 90, 86),
+        ),
+      );
+    });
+    rep3(-560, Q * 130, 330, (x, q, n) =>
+      put3(q % 2 ? -240 - q * 24 : -50 - q * 24, x, GY, () => {
+        const w = sin(b * PI) * 18 * wv;
+        if (q % 2) {
+          k(
+            [
+              [x, GY],
+              [x + 2 + w * 0.6, GY - 70],
+            ],
+            6,
+            '#8a5a3a',
+          );
+          ring(
+            x + 2 + w,
+            GY - 104 - up * 0.5,
+            40 + q + 8 * bp * wv,
+            tr < 0.12 ? '#8ed081' : hue(118 + 26 * sin(b * 0.4 + n), 55, 66),
+            4,
+            1,
+            10,
+          );
+        } else {
+          k(
+            [
+              [x, GY],
+              [x + w * 0.5, GY - 34],
+            ],
+            4,
+            '#4d9a4a',
+          );
+          for (let i = 0; i < 5; i++)
+            ring(
+              x + w * 0.5 + cos(i * 1.257 + b * tr * 2) * (11 + 8 * tr * bp),
+              GY - 42 + sin(i * 1.257 + b * tr * 2) * (11 + 8 * tr * bp),
+              7 + 3 * tr,
+              CRAY[q % 5],
+              3,
+              1,
+              6,
+            );
+          ring(x + w * 0.5, GY - 42, 5, '#ffd84a', 3, 1, 6);
+        }
+      }),
+    );
+    if (view.on) far3.sort((a, b) => a[0] - b[0]);
+    for (const [D, x, y, f] of far3) stand(x, y, D, f);
+    C.restore();
     SC = 0;
     C.fillStyle = `rgba(253,253,249,${0.55 - 0.17 * tr})`;
     C.fillRect(X0, Y0, X1 - X0, Y1 - Y0); // fade the scenery so the things on the way stand out
     if (tr > 0.06)
       for (let i = 0; i < 5; i++) {
         C.globalAlpha = clamp((tr - 0.06) * 2);
-        line(GY + 62 + i * 36, 10 + 16 * tr, 20, hue(i * 60 - H * 4, 95, 72));
+        line(GY + 62 + i * 36, 10 + 16 * tr, 20, hue(i * 60 - H * 4, 95, 72), DEEP.page);
       }
     C.globalAlpha = 1;
     front();
@@ -7818,7 +7876,77 @@
     }
     return clamp(b + 440, 440 - 770 / far.z, 170);
   }
-  const camOn = (r) => opt.cam && !opt.calm && r && !r.les && !helping(r);
+  /* ----- the scenery stands in the same space as the page: every mountain, cloud, tree and flower has its own distance behind the walk -----
+   The drawing says where a thing is when the camera looks straight ahead, and D how far behind the walk it stands (in the units of the drawing).
+   So a straight look shows the drawing as it was made, and every turn of the camera moves the far things differently from the near ones */
+  const DEEP = { paper: -2100, sun: -1900, page: -70 },
+    v3 = {};
+  function look3() {
+    wide3 = {};
+    const q = PI / 180,
+      [ry, rx, rz, z] = view.c;
+    Object.assign(v3, {
+      cy: cos(ry * q),
+      sy: sin(ry * q),
+      cx: cos(rx * q),
+      sx: sin(rx * q),
+      cz: cos(rz * q) * z,
+      sz: sin(rz * q) * z,
+      sd: sin(7 * q * Math.tanh(rx / 7)),
+    });
+  } // sd: far things do not sink or climb without end when the page tips a lot
+  function point3(x, y, D) {
+    if (!view.on) return [x, y];
+    const P = view.P,
+      m = (P - D) / P,
+      a = (x - DOGX - 60) * m,
+      b = (y - 440) * m,
+      x1 = a * v3.cz - b * v3.sz,
+      y1 = a * v3.sz + b * v3.cz,
+      z1 = -x1 * v3.sy + D * v3.cy,
+      k = P / max(P * 0.25, P - y1 * v3.sx - z1 * v3.cx);
+    return [DOGX + 60 + (x1 * v3.cy + D * v3.sy) * k, 440 + (y1 * v3.cx + x1 * v3.sy * v3.sx - D * v3.cy * v3.sd) * k];
+  }
+  /* draws something that stands at (x, y) at distance D. The canvas is bent into the shape that this spot of space has on the screen */
+  function stand(x, y, D, f) {
+    if (!view.on) return f();
+    const h = 24,
+      o = point3(x, y, D);
+    if (o[0] < X0 - 420 || o[0] > X1 + 420) return;
+    const u = point3(x + h, y, D),
+      v = point3(x, y - h, D),
+      a = (u[0] - o[0]) / h,
+      b = (u[1] - o[1]) / h,
+      c = (o[0] - v[0]) / h,
+      d = (o[1] - v[1]) / h;
+    C.save();
+    C.transform(a, b, c, d, o[0] - a * x - c * y, o[1] - b * x - d * y);
+    f();
+    C.restore();
+  }
+  /* how much further to both sides there is something to see at distance D */
+  let wide3 = {};
+  function spread(D) {
+    if (!view.on) return 0;
+    let e = wide3[D];
+    if (e === undefined) {
+      e = 60;
+      while (e < 7000 && (point3(X1 + e, 440, D)[0] < X1 + 90 || point3(X0 - e, 440, D)[0] > X0 - 90)) e += 140;
+      wide3[D] = e;
+    }
+    return e;
+  }
+  function rep3(D, off, w, f) {
+    const a = X0,
+      z = X1,
+      e = spread(D);
+    X0 -= e;
+    X1 += e;
+    rep(off, w, f);
+    X0 = a;
+    X1 = z;
+  }
+  const camOn = (r) => (opt.cam || opt.drift) && !opt.calm && r && !r.les && !helping(r);
   function camera3(r, b) {
     const dt = min(0.05, now() - cam.t);
     cam.t = now();
@@ -7846,7 +7974,17 @@
     cam.rx = v[1];
     cam.rz = v[2];
     cam.z = v[3];
-    return [v[0] + 1.1 * A * sin(d), v[1] + 0.7 * A * sin(d * 1.7), v[2] + 0.35 * A * sin(d * 0.8), v[3] + 0.006 * A * h * h];
+    // and a slow walk around him that never stops: about half a minute for a round. It fades in, and counts less when the page leans already
+    cam.dr = (cam.dr || 0) + ((opt.drift ? 1 : 0) - (cam.dr || 0)) * min(1, dt * 0.8);
+    cam.c = (cam.c || 0) + dt;
+    const g2 = cam.dr * (1 - 0.45 * min(1, abs(v[0]) / 12)),
+      c = cam.c * 2 * PI;
+    return [
+      v[0] + 1.1 * A * sin(d) + 8 * g2 * sin(c / 27),
+      v[1] + 0.7 * A * sin(d * 1.7) + 2.6 * g2 * sin(c / 19 + 1),
+      v[2] + 0.35 * A * sin(d * 0.8) + 0.6 * g2 * sin(c / 33),
+      v[3] + 0.006 * A * h * h,
+    ];
   }
   const sheet = { on: 0, q: 1, b: $('wb'), f: $('wf'), box: $('cam'), w: $('world') };
   sheet.cb = sheet.b.getContext('2d');
@@ -7854,6 +7992,7 @@
   const front = () => {
     if (sheet.on) {
       C = sheet.cf;
+      [X0, X1, Y0, Y1] = sheet.F;
       C.globalAlpha = 1;
       C.setLineDash([]);
       C.lineCap = C.lineJoin = 'round';
@@ -11522,7 +11661,11 @@
       'Failing, speeds, zoom, spacing, doubles, timing, help',
       ['fail', 'spd', 'zoom', 'gap', 'dbl', 'dmix', 'dset', 'jump', 'foot', 'rate', 'tight', 'noex', 'help'],
     ],
-    look: ['looks and sounds', 'Effects, camera, opening, volume, sounds', ['calm', 'cam', 'song', 'opn', 'vol', 'sfx', 'dogfx']],
+    look: [
+      'looks and sounds',
+      'Effects, camera, opening, volume, sounds',
+      ['calm', 'cam', 'drift', 'song', 'opn', 'vol', 'sfx', 'dogfx'],
+    ],
   };
   const keysNew = () => Object.keys({ ...DEF, ...keys }).some((k) => keys[k] !== DEF[k]),
     moved = (g) =>
@@ -11886,6 +12029,12 @@
         ],
         CAMN[opt.cam],
         cyc('cam', 3),
+      ),
+      val(
+        'Slow turn',
+        opt.calm ? 'Needs full effects' : 'The view keeps turning a little around the dog',
+        on(opt.drift),
+        cyc('drift', 2),
       ),
       val('Title song', 'The dog sings on the first screen', opt.song === 0 ? 'Off' : 'On', () => {
         cyc('song', 2)();
@@ -13327,20 +13476,23 @@
           C0.translate(-DOGX, -470);
         }
         if (on) {
-          // two larger sheets, one behind the other, so that no edge shows when they tilt
-          const [ml, mr, mv] = opt.cam > 1 ? [0.2, 0.72, 0.44] : [0.1, 0.24, 0.2],
+          // the scenery fills the picture, and the walk is on a larger sheet that tilts, so that no edge shows
+          const [ml, mr, mv] = opt.cam > 1 ? [0.2, 0.72, 0.44] : [0.1, 0.32, 0.2],
             W = w * (1 + ml + mr),
             HH = h * (1 + 2 * mv),
             d2 = min(dp, Math.sqrt(2.6e6 / (W * HH))) * sheet.q,
             ox = (DOGX + 60 - X0) * s,
             oy = (440 - Y0) * s,
             P = max(w * 1.35, h * 1.7),
-            D = 70;
+            d1 = min(dp, Math.sqrt(1.7e6 / (w * h))) * sheet.q,
+            K = [X0, X1, Y0, Y1];
+          fit(sheet.b, w * d1, h * d1);
+          sheet.cb.setTransform(s * d1, 0, 0, s * d1, -X0 * s * d1, -Y0 * s * d1);
           X0 -= (ml * w) / s;
           X1 += (mr * w) / s;
           Y0 -= (mv * h) / s;
           Y1 += (mv * h) / s;
-          for (const c of [sheet.b, sheet.f]) {
+          for (const c of [sheet.f]) {
             fit(c, W * d2, HH * d2);
             const x = c.getContext('2d');
             x.setTransform(s * d2, 0, 0, s * d2, -X0 * s * d2, -Y0 * s * d2);
@@ -13358,7 +13510,10 @@
           sheet.box.style.perspectiveOrigin = `${ox}px ${oy}px`;
           sheet.w.style.transformOrigin = `${ox}px ${oy}px`;
           sheet.w.style.transform = `rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${z.toFixed(4)})`;
-          sheet.b.style.transform = `translateZ(${-D}px) scale(${1 + D / P})`;
+          sheet.F = [X0, X1, Y0, Y1];
+          [X0, X1, Y0, Y1] = K;
+          sheet.K = K;
+          look3();
           C0.clearRect(v[0], v[2], v[1] - v[0], v[3] - v[2]);
           C = sheet.cb;
         }
@@ -13380,7 +13535,13 @@
         const a = on ? sheet.b : cv;
         fit(fbc, min(960, a.width), (min(960, a.width) * a.height) / a.width);
         fbx.drawImage(a, 0, 0, fbc.width, fbc.height);
-        if (on) fbx.drawImage(sheet.f, 0, 0, fbc.width, fbc.height);
+        if (on) {
+          const [a0, a1, b0, b1] = sheet.K,
+            [f0, f1, g0, g1] = sheet.F,
+            kx = fbc.width / (a1 - a0),
+            ky = fbc.height / (b1 - b0);
+          fbx.drawImage(sheet.f, (f0 - a0) * kx, (g0 - b0) * ky, (f1 - f0) * kx, (g1 - g0) * ky);
+        }
         fbk = fbc;
       } else fbk = null;
       [X0, X1, Y0, Y1] = v;
