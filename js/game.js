@@ -814,16 +814,17 @@
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     bus(1);
   }
-  function bus(v) {
-    if (typeof ear !== 'undefined') ear = null; // a fresh bus per run, so leaving a game cuts its music cleanly
+  function bus(v, f = 0.03) {
+    if (typeof ear !== 'undefined') ear = null; // a fresh bus per run, so leaving a game cuts its music cleanly. f: how slowly the old music goes away
     if (B) {
       const o = B;
-      o.all.gain.setTargetAtTime(0, ac.currentTime, 0.03);
+      o.all.gain.cancelScheduledValues(ac.currentTime);
+      o.all.gain.setTargetAtTime(0, ac.currentTime, f);
       for (const s of [o.src, ...o.srcs])
         try {
-          s?.stop(ac.currentTime + 0.2);
+          s?.stop(ac.currentTime + f * 6);
         } catch {}
-      setTimeout(() => o.all.disconnect(), 400);
+      setTimeout(() => o.all.disconnect(), f * 6000 + 200);
     }
     const g = (x, to) => {
         const n = ac.createGain();
@@ -832,6 +833,10 @@
         return n;
       },
       all = g(v, out);
+    if (f > 0.1) {
+      all.gain.setValueAtTime(0, ac.currentTime);
+      all.gain.setTargetAtTime(v, ac.currentTime, f * 0.7);
+    }
     B = { all, d: g(0.9, all), srcs: [] };
   }
   const hz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -2591,10 +2596,7 @@
     if (!r.bi && r.kind === 'prev' && !r.title && !r.shown) {
       r.shown = 1;
       const late = ac.currentTime + 0.03 - (r.t0 + r.from0 * r.spb);
-      if (late > 0.05 && late < 6) {
-        r.t0 += late;
-        coff = null;
-      }
+      if (late > 0.05 && late < 6) r.t0 += late;
     }
     const L = (r.mus.ev.length * r.spb) / 4,
       base = Math.round((r.t0 + r.main * r.spb) * sr) / sr;
@@ -2800,6 +2802,7 @@
     win = () => WIN[opt.tight] || WIN[0],
     jw = (n) => (n.pair ? 0.26 : 0.17),
     NEVER = 1e9;
+  const CHARTS = new Map();
   let LAB = null; // the song lab listens in here
   function newRun(g, lv, df, kind, song, car1) {
     const cs = car1 === undefined ? null : CAREER[car1];
@@ -2893,7 +2896,41 @@
     };
     g.init && g.init(r);
     if (r.demo) {
-      stage(r, 4);
+      const ck = LAB
+          ? 0
+          : [
+              g.id,
+              song ? song.sid + '.' + song.bpm : lv,
+              df,
+              opt.gap,
+              opt.dbl,
+              +opt.jump,
+              car1,
+              r.ft,
+              r.dk,
+              opt.spd,
+              r.oid,
+              rate,
+            ].join('|'),
+        m = ck && CHARTS.get(ck); // the menu asks for the same steps a few times: for the numbers, and for the walk
+      if (m) {
+        Object.assign(r, m.r);
+        r.notes = m.notes.map((n) => ({ ...n }));
+        r.s.px = m.px;
+        r.s.apx = m.apx;
+        r.cues = [];
+      } else {
+        stage(r, 4);
+        if (ck && !g.free) {
+          CHARTS.set(ck, {
+            r: { main: r.main, end: r.end, total: r.total, help: r.help },
+            notes: r.notes.map((n) => ({ ...n })),
+            px: r.s.px,
+            apx: r.s.apx,
+          });
+          if (CHARTS.size > 12) CHARTS.delete(CHARTS.keys().next().value);
+        }
+      }
       r.t0 = now() - 3 * r.spb;
     } else if (g.free) {
       r.teach = kind === 'prac' || (!opt.noex && !taught.dash0);
@@ -4557,16 +4594,44 @@
     },
     PAPER = '#fdfdf9',
     PEN = '#27408b';
+  /* how far along the road the dog is at a beat. When a new song brings another speed, he gets there little by little, and whatever stands on the road stays where it stands */
+  function ground(r, b) {
+    const z = r.s.pz,
+      p = r.s.px || 470;
+    if (!z) return b * r.spb * p;
+    const t = (b - z.b) * r.spb;
+    return t <= 0 ? t * z.p0 : z.p1 * t + ((z.p0 - z.p1) * (1 - Math.exp(-z.k * t))) / z.k;
+  }
   function drawDog(r, b) {
     const s = r.s,
-      V = (s.px || 470) * r.spb,
       PX = DOGX,
       GY = 470,
       tn = now(),
       T0 = Math.floor(tn * 2.5),
-      Tu = ease2(tn * 2.5 - T0),
-      Q = b + (r.sb || 0);
+      Tu = ease2(tn * 2.5 - T0);
     s.fx ||= [];
+    /* when a new song took over (in the menus): its own speed and its own beat come little by little, so that nothing jumps */
+    if (s.pz) {
+      const t = (b - s.pz.b) * r.spb;
+      s.px = s.pz.p1 + (s.pz.p0 - s.pz.p1) * Math.exp(-max(0, t) * s.pz.k);
+      if (t * s.pz.k > 9) {
+        s.px = s.pz.p1;
+        s.pz = 0;
+      }
+    }
+    if (r.sb) {
+      const e = Math.round(r.sb / 2) * 2,
+        d = e - r.sb;
+      r.sb = abs(d) < 0.004 ? e : r.sb + clamp(d * 0.03, -0.012, 0.012);
+    }
+    const V = (s.px || 470) * r.spb,
+      D0 = ground(r, b),
+      Q = b + (r.sb || 0),
+      dQ = clamp(Q - (s.lq ?? Q), -0.2, 2);
+    s.lq = Q;
+    s.od = (s.od ?? Q * V) + dQ * V;
+    s.lph = (s.lph ?? ((s.px || 470) / 470) * Q * PI * 2) + ((s.px || 470) / 470) * dQ * PI * 2;
+    s.edge = X1 - PX + 300;
     const J = (i, k = 2) => (mix(rough(i, T0), rough(i, T0 + 1), Tu) - 0.5) * k * 2;
     /* first everything starts to sway, much later the colours let go. A miss calms it down again */
     const heat = r.dead ? 0 : min(opt.calm ? 0.35 : 1, r.heat || 0),
@@ -4604,7 +4669,7 @@
       cm = opt.calm ? 0.4 : 1;
     const wav = (x, y, A) => sin(x * 0.009 + (Q * PI) / 2 + y * 0.021) * A + sin(x * 0.022 - (Q * PI) / 4 + y * 0.05) * A * 0.5;
     const gy = (x) =>
-      cm * (rw(x) * (18 + 44 * wv) + wv * 27 * sin(x * 0.0095 + (Q * PI) / 2) + wv * wv * 13 * sin(x * 0.024 - b * PI));
+      cm * (rw(x) * (18 + 44 * wv) + wv * 27 * sin(x * 0.0095 + (Q * PI) / 2) + wv * wv * 13 * sin(x * 0.024 - Q * PI));
     const line = (y, A, w, c, D = DEEP.paper) => {
       const e = spread(D);
       if (w) C.beginPath();
@@ -4637,7 +4702,7 @@
       stand(1010, 120, DEEP.sun, () => {
         const al = clamp((tr - 0.3) * 2.6);
         for (let i = 0; i < 11; i++) {
-          const q = (i + b * 0.5) % 11;
+          const q = (i + Q * 0.5) % 11;
           C.globalAlpha = al * 0.75 * clamp((11 - q) / 3);
           C.beginPath();
           C.arc(1010, 120, 40 + q * 112, 0, 7);
@@ -4651,7 +4716,7 @@
       stand(1010, 120, DEEP.sun, () => {
         C.globalAlpha = (tr - 0.65) * 1.5;
         for (let i = 0; i < 14; i++)
-          at(1010, 120, () => el(210 + 30 * bp, 0, 120, 26, hue(i * 51 + H * 4, 95, 72)), (i * 2 * PI) / 14 + b * 0.16);
+          at(1010, 120, () => el(210 + 30 * bp, 0, 120, 26, hue(i * 51 + H * 4, 95, 72)), (i * 2 * PI) / 14 + Q * 0.16);
         C.globalAlpha = 1;
       });
     const ey = view.on ? (Y1 - Y0) * 0.3 : 0,
@@ -4907,7 +4972,7 @@
     });
     rep3(-560, Q * 130, 330, (x, q, n) =>
       put3(q % 2 ? -240 - q * 24 : -50 - q * 24, x, GY, () => {
-        const w = sin(b * PI) * 18 * wv;
+        const w = sin(Q * PI) * 18 * wv;
         if (q % 2) {
           k(
             [
@@ -4922,7 +4987,7 @@
             x + 2 + w,
             GY - 104 - up * 0.5,
             40 + q + 8 * bp * wv,
-            tr < 0.12 ? '#8ed081' : hue(118 + 26 * sin(b * 0.4 + n), 55, 66),
+            tr < 0.12 ? '#8ed081' : hue(118 + 26 * sin(Q * 0.4 + n), 55, 66),
             4,
             1,
             10,
@@ -4939,8 +5004,8 @@
           );
           for (let i = 0; i < 5; i++)
             ring(
-              x + w * 0.5 + cos(i * 1.257 + b * tr * 2) * (11 + 8 * tr * bp),
-              GY - 42 + sin(i * 1.257 + b * tr * 2) * (11 + 8 * tr * bp),
+              x + w * 0.5 + cos(i * 1.257 + Q * tr * 2) * (11 + 8 * tr * bp),
+              GY - 42 + sin(i * 1.257 + Q * tr * 2) * (11 + 8 * tr * bp),
               7 + 3 * tr,
               CRAY[q % 5],
               3,
@@ -5099,7 +5164,7 @@
     const slope = (x) => Math.atan((gy(x + 26) - gy(x - 26)) / 52),
       tuft = (x, i, z = 1) => {
         const g = GY + gy(x) + 1,
-          w = sin((b * PI) / 2 + i) * 2.5 * (1 + wv);
+          w = sin((Q * PI) / 2 + i) * 2.5 * (1 + wv);
         for (const [a, h] of [
           [-6, 10],
           [0, 15],
@@ -5150,7 +5215,8 @@
       bumps = [];
     for (const n of r.notes) {
       const q = n.pair || [n.dir],
-        dx = (n.b - b) * V;
+        dx = ground(r, n.b) - D0;
+      n.sd ??= n.b;
       if (dx > X1 - PX + 260 || dx < -PX + X0 - 260) continue;
       const up = q.includes(U),
         dn = q.includes(D),
@@ -5192,7 +5258,7 @@
           hue(H * 5 + i * 60, 95, 68, 0.7),
         );
     C.beginPath();
-    rep(b * V, 48, (x) => {
+    rep(s.od, 48, (x) => {
       const o = gy(x);
       C.moveTo(x + J(x, 1.4), GY + 14 + o);
       C.lineTo(x - 10 + J(x + 9, 1.4), GY + 30 + o);
@@ -5215,7 +5281,7 @@
     C.stroke();
     for (const h of bumps) {
       const c = h.c,
-        i = h.n.b * 3;
+        i = h.n.sd * 3;
       if (h.hole) {
         tuft(c - 92, i, 0.9);
         tuft(c + 90, i + 2);
@@ -5388,7 +5454,7 @@
         S(
           [
             [0, z * 1.2],
-            [8 + 4 * sin(b * 3), z * 1.2 + string * 0.35],
+            [8 + 4 * sin(Q * 3), z * 1.2 + string * 0.35],
             [-7, z * 1.2 + string * 0.7],
             [3, z * 1.2 + string],
           ],
@@ -5443,7 +5509,7 @@
         0,
         0,
         () => {
-          for (let i = 1; i < 4; i++) el((away ? -1 : 1) * (18 + i * 17), -i * 7 + sin(b * 7 + i) * 5, 3, 3, '#27408b66');
+          for (let i = 1; i < 4; i++) el((away ? -1 : 1) * (18 + i * 17), -i * 7 + sin(Q * 7 + i) * 5, 3, 3, '#27408b66');
           const wg = sin(tn * 50) * 0.35;
           at(-4, -18, () => ring(-7, -14, 14, '#dff1ff', 3, 1.5, 8), -0.3 + wg);
           at(6, -18, () => ring(5, -13, 12, '#dff1ff', 3, 1.5, 8), 0.25 - wg);
@@ -5485,7 +5551,7 @@
     /* the hornet, who comes from the very top: long, orange and purple, and in a bad mood. Also looks to the left */
     const hornet = (away) =>
       at(4, 0, () => {
-        for (let i = 1; i < 4; i++) el((away ? -1 : 1) * (62 + i * 15), -i * 5 + sin(b * 7 + i) * 4, 3, 3, '#27408b66');
+        for (let i = 1; i < 4; i++) el((away ? -1 : 1) * (62 + i * 15), -i * 5 + sin(Q * 7 + i) * 4, 3, 3, '#27408b66');
         const wg = sin(tn * 58) * 0.32;
         at(
           4,
@@ -5612,7 +5678,7 @@
     // things on the way
     for (const n of r.notes) {
       const q = n.pair || [n.dir],
-        dx = (n.b - b) * V;
+        dx = ground(r, n.b) - D0;
       if (dx > X1 - PX + 260 || dx < -PX + X0 - 260) continue;
       const done = n.hit > 0,
         x = PX + 70 + dx,
@@ -5621,8 +5687,8 @@
         DN = h(D),
         LF = h(L),
         RT = h(R),
-        sec = (dx / V) * r.spb,
-        sway = sin(b * 2 + n.b),
+        sec = (n.b - b) * r.spb,
+        sway = sin(Q * 2 + n.sd),
         ago = done ? tn - (n.ht ||= tn) : 0;
       const on3 = (c, f) => {
         C.save();
@@ -5634,7 +5700,7 @@
       }; // stands on the road, and leans with it
       C.save();
       C.translate(x + 58, GY + gy(x + 58));
-      C.rotate(wv * 0.07 * cm * sin((b * PI) / 2 + n.b));
+      C.rotate(wv * 0.07 * cm * sin((Q * PI) / 2 + n.sd));
       C.translate(-x - 58, -GY);
       if (UP && (!n.pair || DN)) {
         const c = x + 50;
@@ -5668,7 +5734,7 @@
               [30, -9],
             ])
               el(c + i, GY + j, 2.4, 2.4, '#b98c3a');
-          if (!sand && !done && n.c) at(c + 3, GY - 42, () => loot(n.c), 0.22 + 0.08 * sin(b * PI));
+          if (!sand && !done && n.c) at(c + 3, GY - 42, () => loot(n.c), 0.22 + 0.08 * sin(Q * PI));
           else if (!sand && !done)
             at(
               c + 4,
@@ -5750,7 +5816,7 @@
             4,
             '#fff',
           );
-        } else if (UP) at(x + 58 + 16 * sway, GY - 285 + 12 * sin(b * 2 + n.b), () => balloon(CRAY[n.c], 35, 0), 0.1 * sway);
+        } else if (UP) at(x + 58 + 16 * sway, GY - 285 + 12 * sin(Q * 2 + n.sd), () => balloon(CRAY[n.c], 35, 0), 0.1 * sway);
         else {
           el(x + 58, GY + 1, 24, 4, '#27408b22');
           at(
@@ -5785,13 +5851,13 @@
           u = clamp(1 - sec / 1.05);
           z = x - 175 * ease(u) + (1 - u) * (u > 0 ? 46 * sin(u * 11) : 0);
           n.sky = skyY(z, 56);
-          y = mix(n.sky + 4 * sin(tn * 2.6 + n.b), GY - 292, u * u);
+          y = mix(n.sky + 4 * sin(tn * 2.6 + n.sd), GY - 292, u * u);
           f = mix(0.8, 1, u);
         } // the hornet hangs around right under the top edge, in full sight, and then comes down
         else {
           u = clamp(1 - sec / 0.6);
           z = x - 175 * ease(u);
-          y = mix(150, GY - 128, u * u) + sin(b * 7 + n.b) * 7;
+          y = mix(150, GY - 128, u * u) + sin(Q * 7 + n.sd) * 7;
           f = mix(0.5, 1.05, u);
         }
         if (UP && !done && u > 0)
@@ -5874,7 +5940,7 @@
       tx = 0,
       cr = 0,
       hx = 48,
-      hy = -122 + bop(b) * 5,
+      hy = -122 + bop(Q) * 5,
       hr = 0;
     const both = A(U) && A(D),
       jump = A(U),
@@ -5938,14 +6004,14 @@
     }
     if (s.dance && !on && !oops1 && !dead) {
       // on the title screen he dances and sings
-      const sw = sin(b * PI),
+      const sw = sin(Q * PI),
         up = (s.howl = mix(s.howl || 0, s.dance > 1 ? 1 : 0, 0.2));
-      ty = -20 * abs(sin(b * PI)) * (1 - up);
+      ty = -20 * abs(sin(Q * PI)) * (1 - up);
       tr0 = 0.05 * sw - 0.42 * up;
       hx += 9 * sw - 26 * up;
       hy += -12 * abs(sw) - 34 * up;
       hr = 0.2 * sw - 0.5 * up;
-      tx = 14 * sin((b * PI) / 2);
+      tx = 14 * sin((Q * PI) / 2);
     }
     const flip = bark && !pair2,
       fl = (tn - (s.fall ?? -9)) / max(0.3, 225 / (s.px || 470));
@@ -6031,7 +6097,7 @@
     P.h.push(pose);
     if (P.h.length > 40) P.h.shift();
     const cb = clamp(((s.h ?? 3) - 2) / 5),
-      p = ((s.px || 470) / 470) * b * PI * 2,
+      p = s.lph,
       LW = mix(1 - 0.68 * dm, 0.62, dead),
       pen = blend(PEN, '#a9b9de', max(dm * 0.55, dead * 0.4)),
       AL = (0.25 + 0.75 * cb) * mix(1 - 0.85 * dm, 0.6, dead);
@@ -6067,7 +6133,7 @@
       if (!tint && !dead) el(o.x, 3, 70 * (1 + o.y / 330), 7, '#27408b1c');
       const air = o.y < -7 || (o.y > 8 && !dead),
         w = dead ? 0 : air ? 24 : digs ? sin(tn * 42) * 24 : sin(p) * 18,
-        bo = dead ? 0 : bop(b) * 5,
+        bo = dead ? 0 : bop(Q) * 5,
         wag = sin(tn * (8 + 9 * (r.heat || 0))) * (12 + 8 * (r.heat || 0)) * (1 - dm);
       at(
         o.x,
@@ -6592,9 +6658,9 @@
     }
     if (tr > 0.5)
       for (let i = 0; i < 6; i++) {
-        const x = X0 + 140 + ((i * 217 + b * 30) % (X1 - X0 - 200)),
+        const x = X0 + 140 + ((i * 217 + Q * 30) % (X1 - X0 - 200)),
           yy = 60 + ((i * 67) % 190),
-          z = 7 + sin(b * 4 + i) * 3;
+          z = 7 + sin(Q * 4 + i) * 3;
         k(
           [
             [x - z, yy],
@@ -8265,7 +8331,7 @@
     const t = now(),
       d = t - SH.t;
     SH.t = t;
-    if (d > 0.2) {
+    if (d > 0.2 || busyK) {
       SH.v = [];
       return;
     }
@@ -8575,6 +8641,7 @@
     r.cues = [];
     r.ci = 0;
     r.heat = 0;
+    r.s.px = runPx() || 470;
     // what he meets on his walk, always in the same places of the song
     const KEY = { U, D, L, R },
       W = OP.meet.split(' ').map((d, i) => [[34, 38, 42, 46, 50, 52, 54, 58, 62][i], [...d].map((c) => KEY[c])]);
@@ -8711,7 +8778,7 @@
     r.m = m;
     r.vox = b < 8 || choosing() ? [] : OP.vox.filter((v) => m >= v.b - 0.02 && m < v.b + v.d + 1.6);
     const n = r.vox.filter((v) => m < v.b + v.d).pop();
-    s.px = runPx() || 470;
+    if (!s.pz) s.px = runPx() || 470;
     s.h = 8;
     s.dance = choosing() ? 0 : sec === 1 ? 1 : n?.how ? 2 : 1;
     s.sing = n && !n.hum ? now() + 0.05 : 0;
@@ -8984,10 +9051,40 @@
     rr(640 - w / 2, y, w, 58, 16, '#fff');
     txt(s, 640, y + 30, 27, PEN, 'center', 'Outfit,sans-serif', 600);
   }
+  /* the next song joins on where the picture ends: what is already on the way still comes, at the same place, and after that the new song begins */
+  function extend(r, o) {
+    const bo = beat(o),
+      bn = beat(r),
+      E = o.s.edge,
+      g0 = ground(o, bo),
+      p0 = o.s.px || 470,
+      p1 = r.s.px || 470;
+    r.s.pz = { b: bn, p0, p1, k: 1.1 };
+    r.s.px = p0;
+    const at3 = (d) => {
+      let x = d / (p0 * r.spb);
+      if (d > 0)
+        for (let i = 0; i < 8; i++) {
+          const t = x * r.spb,
+            e = Math.exp(-1.1 * t);
+          x -= (p1 * t + ((p0 - p1) * (1 - e)) / 1.1 - d) / ((p1 + (p0 - p1) * e) * r.spb);
+        }
+      return bn + x;
+    }; // at which beat of the new song is he there?
+    const on = [];
+    for (const x of o.notes) {
+      const d = ground(o, x.b) - g0;
+      if (d > -900 && d < E) on.push({ ...x, live: 0, b: at3(d), sd: x.sd ?? x.b });
+    }
+    on.sort((a, z) => a.b - z.b);
+    const from = max(on.length ? on[on.length - 1].b + 0.45 / r.spb : 0, at3(E));
+    r.notes = [...on, ...r.notes.filter((x) => x.b >= from)];
+  }
   /* in the menus one walk goes on for ever: a new song takes over the dog, the scenery and the colours where they are */
   function carry(r) {
     const o = run;
     if (o && o.g === r.g && o !== r) {
+      if (o.s.edge && !o.dead) extend(r, o);
       if (r.fresh) {
         r.s.pt = o.s.pt;
         delete o.s.let;
@@ -8995,7 +9092,8 @@
       }
       const a = o.s,
         s = r.s;
-      for (const k of ['pt', 'gone', 'let', 'lt', 'wv', 'trip', 'dm', 'P', 'howl']) if (a[k] !== undefined) s[k] = a[k];
+      for (const k of ['pt', 'gone', 'let', 'lt', 'wv', 'trip', 'dm', 'P', 'howl', 'lq', 'od', 'lph', 'edge'])
+        if (a[k] !== undefined) s[k] = a[k];
       const bo = beat(o),
         bn = beat(r);
       r.sb = bo + (o.sb || 0) - bn;
@@ -9197,7 +9295,7 @@
     curD()?.key === k &&
     !(run?.kind === 'prev' && run.song?.sid === k);
   function earNew(key, from = 0) {
-    bus(0.75);
+    bus(0.75, 0.16);
     const g = ac.createGain();
     g.gain.value = 0.85;
     g.connect(B.all);
@@ -11518,7 +11616,7 @@
         side(curIt());
         preview();
       }
-    }, 90);
+    }, 150);
   }
   const enter = () => {
     const x = curIt();
@@ -12444,6 +12542,25 @@
     5: 'That file is too big.',
     6: 'A page that was opened with a double click may not read this file by itself. Pick “Add your own songs” first, and there the folder “songs”.',
   };
+  /* long jobs in short bites, so that the walk never stops */
+  const breath = () =>
+    new Promise((r) => {
+      const z = setTimeout(r, 120);
+      requestAnimationFrame(() => {
+        clearTimeout(z);
+        setTimeout(r);
+      });
+    });
+  async function calmly(n, f) {
+    for (let a = 0; a < n;) {
+      const t = now();
+      do {
+        f(a, min(n, a + 65536));
+        a += 65536;
+      } while (a < n && now() - t < 0.004);
+      await breath();
+    }
+  }
   async function loadSong(d, again) {
     // fetch and decode here, everything heavy in the worker, then preview it
     want = d.key;
@@ -12482,8 +12599,8 @@
         );
         if (!o || gone()) return;
         buf = ac.createBuffer(2, o.l.length, ac.sampleRate);
-        buf.copyToChannel(o.l, 0);
-        buf.copyToChannel(o.r, 1);
+        for (const [i, x] of [o.l, o.r].entries()) await calmly(x.length, (a, z) => buf.copyToChannel(x.subarray(a, z), i, a));
+        if (gone()) return;
       } else {
         say('Unpacking…');
         if (ear?.key !== d.key && raw.byteLength > 6e5 && mayHear(d.key)) {
@@ -12496,8 +12613,14 @@
         hearAll(d.key, buf);
         if (ear?.key === d.key) ear.full = 1;
         if (!known) {
-          const ch = [buf.getChannelData(0).slice()];
-          if (buf.numberOfChannels > 1) ch.push(buf.getChannelData(1).slice());
+          const ch = [];
+          for (let i = 0; i < min(2, buf.numberOfChannels); i++) {
+            const x = buf.getChannelData(i),
+              y = new Float32Array(x.length);
+            await calmly(x.length, (a, z) => y.set(x.subarray(a, z), a));
+            ch.push(y);
+          }
+          if (gone()) return;
           o = await eng.load(
             { key: d.key, kind: 'pcm', ch, sr: buf.sampleRate },
             ch.map((c) => c.buffer),
@@ -12521,6 +12644,16 @@
       heard(d);
       toast(a.conf < 0.5 && !a.exact ? 'I am not sure about the beat here. If it feels off, use Tap the beat' : '', 5000);
       if (mode === 'levels' && curD()?.key === d.key) {
+        if (playWhen !== d.key) {
+          await breath();
+          if (gone() && want !== d.key) return trk;
+          const w = trk;
+          newRun(GAMES[cur], songLv(GAMES[cur]), curDf(), 'stat', atSpeed(trk));
+          await breath();
+          if (trk === w) stOf(curDf(), undefined, d);
+          await breath();
+          if (trk !== w || mode !== 'levels' || curD()?.key !== d.key) return trk;
+        }
         if (playWhen === d.key) {
           playWhen = null;
           return play(songLv(GAMES[cur]), 'play', trk);
@@ -12655,6 +12788,7 @@
       (f > 3 && r.oid !== JSON.stringify(f === 5 ? drillR(drillOf()) : ownOf(ownKey(r.song, r.lv))))
     );
   };
+  let pvN = 0;
   function preview() {
     const g = GAMES[cur],
       s = top1(),
@@ -12666,7 +12800,15 @@
       t = T0 && (s.hard || s.vol || s.ow) ? atSpeed(T0) : T0,
       E = d && ear?.key === d.key ? ear : null,
       ok = live && (t || lv !== undefined),
-      ok1 = live;
+      ok1 = live,
+      me = ++pvN,
+      goes =
+        mode === 'levels' &&
+        run &&
+        !run.title &&
+        !run.dead &&
+        !(s.over || s.still) &&
+        ((run.kind === 'prev' && beat(run) < run.end) || (run.demo && !!ear && ear.key !== d?.key));
     clearTimeout(later);
     document.body.classList.toggle('home', !!s.home);
     if (SOLO && !d && lv === undefined && !(s.over || s.still)) {
@@ -12699,21 +12841,22 @@
       // this song is on already: let it play
       if (t && stale(run)) {
         const o = run,
-          b = beat(o) + 5,
-          n = newRun(g, o.lv, curDf(), 'prev', t);
+          n = newRun(g, o.lv, curDf(), 'prev', t),
+          px1 = n.s.px;
         run = o;
         n.t0 = o.t0;
         n.step = o.step;
         n.src = o.src;
         n.mh = o.mh;
-        n.s = { ...o.s, px: n.s.px, apx: n.s.apx };
+        n.s = { ...o.s, px: px1, pz: 0, apx: n.s.apx };
         n.sb = o.sb;
-        n.notes = [...o.notes.filter((x) => x.b < b), ...n.notes.filter((x) => x.b >= b)];
+        extend(n, o);
         n.ci = n.cues.length;
         run = n;
       }
       return queue();
     }
+    if (!ok && live && goes) return queue(); // the walk and its music go on until the next song is there
     if (!ok && run?.demo) {
       hush(run);
       if (ac && !E) bus(1);
@@ -12727,11 +12870,27 @@
     const o = run,
       n = newRun(g, lv ?? songLv(g), curDf(), ok ? 'prev' : 'demo', ok && t ? t : undefined, cr);
     n.mh = 0.22;
-    if (ac && ok) bus(0.75);
+    if (ok && !t && (goes || (o?.demo && !o.dead && mode === 'levels' && !(s.over || s.still)))) {
+      const k = band(n.mus, n.spb);
+      if (k.parts.length) n.bk = k;
+      else if (!k.bad) {
+        if (o.title && o.kind === 'prev') {
+          hush(o);
+          bus(1, 0.16);
+        }
+        k.first.then(() => {
+          if (me === pvN && mode === 'levels') preview();
+        });
+        return queue();
+      }
+    }
+    if (ac && ok) bus(0.75, E || !goes ? 0.03 : 0.16);
     run = n;
     if (ok) {
-      coff = null;
-      frozen = ac.currentTime;
+      if (!goes) {
+        coff = null;
+        frozen = ac.currentTime;
+      }
       let from = run.main + (t ? 32 : 0);
       const w0 =
         o?.kind === 'prev' && !o.title && (t ? o.song && (o.song.src0 || o.song) === T0 : !o.song && o.lv === run.lv)
@@ -12746,6 +12905,7 @@
       }
       run.step = from * 4;
       run.from0 = from;
+      if (!t && run.bk?.parts.length) run.shown = 1;
       run.notes = run.notes.filter((n) => n.b >= from);
       run.ci = run.cues.length;
     }
@@ -13857,6 +14017,7 @@
     requestAnimationFrame(frame);
   }
   window.__faa = {
+    ground,
     footing,
     win,
     step,
@@ -13919,4 +14080,13 @@
     draw();
   }
   frame();
+  // the first time that steps are made is the slowest: do that once while nobody waits for it
+  if (SOLO)
+    setTimeout(
+      () =>
+        (window.requestIdleCallback || setTimeout)(() => {
+          for (const i of [1, 2]) stats(GAMES[0], i, 1);
+        }),
+      2500,
+    );
 }
