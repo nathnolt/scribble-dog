@@ -1,7 +1,7 @@
 SCRIBBLE DOG: MUSIC SOURCES AND LICENCES
 
 1. The songs that come with the game
-All 54 are listed on OpenGameArt as CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+All 67 are listed on OpenGameArt as CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 The files were taken from the CC0 mirror at https://github.com/zuujis-cc0. The recorded songs were made smaller as MP3.
 
 Breath, by HoliznaCC0
@@ -24,6 +24,32 @@ Legends, by HoliznaCC0
     https://opengameart.org/content/gamer-beats-collection
 Retro Soundtrack, by HoliznaCC0
     https://opengameart.org/content/retro-wave-collection
+Cyber Runner, by ansimuz
+    https://opengameart.org/content/cyber-runner-music
+Sky Trance, by MintoDog
+    https://opengameart.org/content/sky-trance
+80s Synth Wave, by Alex McCulloch
+    https://opengameart.org/content/80s-synth-wave
+Escape from the Planet of the Lobsters, by Ragnar Random
+    https://opengameart.org/content/rock-music-pack
+Dance Contest to the Meowsic, by Komiku
+    https://opengameart.org/content/poupis-incredible-adventures-full-album
+Happy Dance, by HoliznaCC0
+    https://opengameart.org/content/happy-pop-electronic-collection
+Disco Bits, by iamoneabe
+    https://opengameart.org/content/disco-bits
+Funky Disco Beats, by Fupi
+    https://opengameart.org/content/funky-disco-beats-to-boogiewoogie-to
+Space Collisions, by tricksntraps
+    https://opengameart.org/content/t-t-free-cyberpunk-pack
+Robotic City, by section31
+    https://opengameart.org/content/robotic-city-v2
+Misty Grave Mountain, by jomusic
+    https://opengameart.org/content/minimalworldsii-game-boy-style-album
+Day Dreams, by HoliznaCC0
+    https://opengameart.org/content/retro-wave-collection
+Hard Mode, by HoliznaCC0
+    https://opengameart.org/content/gamer-beats-collection
 Headspin, by congusbongus
     https://opengameart.org/content/headspin
 The Fridge is Hungry, by congusbongus

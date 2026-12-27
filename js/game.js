@@ -51,6 +51,67 @@
       n: 23,
       p: 'retro-wave-collection/retro_wave_1/Retro Wave 1/02 HoliznaCC0 - Retro Soundtrack.mp3',
     },
+    {
+      id: 'runner',
+      t: 'Cyber Runner',
+      a: 'ansimuz',
+      n: 47,
+      p: 'cyber-runner-music/cyber_runer_files/Cyber_runer_files/cyber_runner.mp3',
+    },
+    { id: 'skytrance', t: 'Sky Trance', a: 'MintoDog', n: 41, p: 'sky-trance/sky_trance_bpm140_0.ogg' },
+    { id: 'eighties', t: '80s Synth Wave', a: 'Alex McCulloch', n: 56, p: '80s-synth-wave/synth_wave_1980s_0.mp3' },
+    {
+      id: 'lobsters',
+      t: 'Escape from the Planet of the Lobsters',
+      a: 'Ragnar Random',
+      n: 53,
+      p: 'rock-music-pack/22_-_escape_from_the_planet_of_the_lobsters.ogg',
+    },
+    {
+      id: 'meowsic',
+      t: 'Dance Contest to the Meowsic',
+      a: 'Komiku',
+      n: 71,
+      p: "poupis-incredible-adventures-full-album/Komiku - Poupi's incredible adventures ! - 18 Dance contest to the meowsic_0.mp3",
+    },
+    {
+      id: 'happy',
+      t: 'Happy Dance',
+      a: 'HoliznaCC0',
+      n: 18,
+      p: 'happy-pop-electronic-collection/happy_electronic/Happy Electronic/06 HoliznaCC0 - Happy Dance.mp3',
+    },
+    { id: 'discobits', t: 'Disco Bits', a: 'iamoneabe', n: 15, p: 'disco-bits/discobits_0.mp3' },
+    {
+      id: 'boogie',
+      t: 'Funky Disco Beats',
+      a: 'Fupi',
+      n: 16,
+      p: 'funky-disco-beats-to-boogiewoogie-to/funkydiscobeatstoboogieslashwoogieto_0.ogg',
+    },
+    { id: 'collisions', t: 'Space Collisions', a: 'tricksntraps', n: 66, p: 't-t-free-cyberpunk-pack/Space Collisions_0.ogg' },
+    { id: 'robotic', t: 'Robotic City', a: 'section31', n: 78, p: 'robotic-city-v2/S31-Robotic City V2.ogg' },
+    {
+      id: 'misty',
+      t: 'Misty Grave Mountain',
+      a: 'jomusic',
+      n: 21,
+      p: 'minimalworldsii-game-boy-style-album/john_oestmann_-_minimal_worlds_ii_-_ogg/John Oestmann - minimal_worlds_ii/01-misty_grave_mountain.ogg',
+    },
+    {
+      id: 'daydreams',
+      t: 'Day Dreams',
+      a: 'HoliznaCC0',
+      n: 23,
+      p: 'retro-wave-collection/retro_wave_1/Retro Wave 1/05 HoliznaCC0 - Day Dreams.mp3',
+    },
+    {
+      id: 'hardmode',
+      t: 'Hard Mode',
+      a: 'HoliznaCC0',
+      n: 17,
+      p: 'gamer-beats-collection/gamer_beats/Gamer Beats/04 HoliznaCC0 - Hard Mode.mp3',
+    },
   ];
   const MODS = [
       { f: 'headspin.xm', t: 'Headspin', a: 'congusbongus', n: 50, p: 'headspin/headspin.xm_/headspin.xm' },
@@ -403,19 +464,10 @@
       [72, 'acid-detective/l_0.mp3', 'Acid Detective', 'obscure music', 135, 'Dance and electronic'],
       [20, 'midnight-whispers/midnight_whispers.mp3', 'Midnight Whispers', 'outer123', 156, 'Dance and electronic'],
       [81, 'space-music-out-there/OutThere_0.ogg', 'Out There', 'yd', 120, 'Dance and electronic'],
-      [41, 'sky-trance/sky_trance_bpm140_0.ogg', 'Sky Trance', 'MintoDog', 140, 'Dance and electronic'],
       [42, 'technological-menace/technological_menace.mp3', 'Technological Menace', 'Umplix', 110, 'Dance and electronic'],
       [78, 'pulse/63 Pulse.ogg', 'Pulse', 'SpiderDave', 130, 'Dance and electronic'],
       [46, 'arabic-eastern-electronic-synth/arabsynthwave_1.mp3', 'Arab Synthwave', 'agent178', 100, 'Dance and electronic'],
       [77, 'crazy-space/crazy-space_0.ogg', 'Crazy Space', 'rubberduck', 130, 'Dance and electronic'],
-      [
-        16,
-        'funky-disco-beats-to-boogiewoogie-to/funkydiscobeatstoboogieslashwoogieto_0.ogg',
-        'Funky Disco Beats',
-        'Fupi',
-        110,
-        'Dance and electronic',
-      ],
       [
         16,
         'funk-collection/funk_collection_/Funk ( Collection )/01 HoliznaCC0 - Eat.mp3.ogg',
@@ -563,14 +615,6 @@
         'Chiptune and games',
       ],
       [72, 'starter-8-bit-dub/8.bit_.dub__0.mp3', '8 Bit Dub', 'TAD', 120, 'Chiptune and games'],
-      [
-        71,
-        "poupis-incredible-adventures-full-album/Komiku - Poupi's incredible adventures ! - 18 Dance contest to the meowsic_0.mp3",
-        'Dance contest to the meowsic',
-        'Komiku',
-        140,
-        'Chiptune and games',
-      ],
       [24, 'space-arp/space_arp_violin_treated2_0.ogg', 'Space Arp (violin)', 'Centurion_of_war', 149.9, 'Odd and spooky'],
       [
         73,
@@ -738,9 +782,6 @@
   /* ---------- instruments: everything is synthesised ---------- */
   let ac,
     out,
-    fxR,
-    fxD,
-    dly,
     nbuf,
     B = null; // B: the sound bus of the current run
   function audio() {
@@ -770,89 +811,34 @@
     nbuf = ac.createBuffer(1, n, n);
     const d = nbuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    const ir = ac.createBuffer(2, (n * 1.7) | 0, n);
-    for (let c = 0; c < 2; c++) {
-      const q = ir.getChannelData(c);
-      for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * (1 - i / q.length) ** 3.2;
-    }
-    fxR = ac.createConvolver();
-    fxR.buffer = ir;
-    const rg = ac.createGain();
-    rg.gain.value = 0.5;
-    fxR.connect(rg);
-    rg.connect(out);
-    fxD = ac.createGain();
-    dly = ac.createDelay(1);
-    const fb = ac.createGain(),
-      lp = ac.createBiquadFilter(),
-      dg = ac.createGain();
-    fb.gain.value = 0.34;
-    lp.type = 'lowpass';
-    lp.frequency.value = 2600;
-    dg.gain.value = 0.5;
-    fxD.connect(dly);
-    dly.connect(lp);
-    lp.connect(fb);
-    fb.connect(dly);
-    lp.connect(dg);
-    dg.connect(out);
     bus(1);
   }
-  function bus(v, spb = 0.5) {
+  function bus(v) {
     if (typeof ear !== 'undefined') ear = null; // a fresh bus per run, so leaving a game cuts its music cleanly
     if (B) {
       const o = B;
-      for (const n of [o.all, o.rs, o.ds]) n?.gain.setTargetAtTime(0, ac.currentTime, 0.03);
-      o.src && o.src.stop(ac.currentTime + 0.2);
+      o.all.gain.setTargetAtTime(0, ac.currentTime, 0.03);
+      for (const s of [o.src, ...o.srcs])
+        try {
+          s?.stop(ac.currentTime + 0.2);
+        } catch {}
       setTimeout(() => o.all.disconnect(), 400);
     }
     const g = (x, to) => {
-      const n = ac.createGain();
-      n.gain.value = x;
-      to && n.connect(to);
-      return n;
-    };
-    const all = g(v, out);
-    B = { all, d: g(0.9, all), m: g(1, all), r: g(0.32, all), e: g(0.3, all) };
-    const rs = g(v),
-      ds = g(v);
-    B.rs = rs;
-    B.ds = ds;
-    rs.connect(fxR);
-    ds.connect(fxD);
-    dly.delayTime.value = min(0.95, spb * 0.75);
+        const n = ac.createGain();
+        n.gain.value = x;
+        n.connect(to);
+        return n;
+      },
+      all = g(v, out);
+    B = { all, d: g(0.9, all), srcs: [] };
   }
-  const send = (n, rv, dl) => {
-    if (rv) {
-      const g = ac.createGain();
-      g.gain.value = rv;
-      n.connect(g);
-      g.connect(B.rs);
-    }
-    if (dl) {
-      const g = ac.createGain();
-      g.gain.value = dl;
-      n.connect(g);
-      g.connect(B.ds);
-    }
-  };
   const hz = (m) => 440 * 2 ** ((m - 69) / 12);
   function env(t, d, v, to = out) {
     const g = ac.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(v, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    g.connect(to);
-    return g;
-  }
-  function held(t, d, v, a = 0.01, rel = 0.09, to = B.m) {
-    const g = ac.createGain(),
-      p = g.gain;
-    a = min(a, d * 0.8);
-    p.setValueAtTime(0, t);
-    p.linearRampToValueAtTime(v, t + a);
-    p.setTargetAtTime(v * 0.75, t + a, 0.25);
-    p.setTargetAtTime(0, t + d, rel / 3);
     g.connect(to);
     return g;
   }
@@ -914,220 +900,9 @@
   };
   const kickS = (t, v = 0.6) => tone(150, t, 0.17, v, 'sine', 42);
 
-  const I = {
-    kick(t, v = 1) {
-      tone(165, t, 0.2, 0.75 * v, 'sine', 41, B.d);
-      hiss(t, 0.012, 0.2 * v, 3000, 'highpass', B.d);
-      const g = B.m.gain;
-      g.setTargetAtTime(0.55, t, 0.006);
-      g.setTargetAtTime(1, t + 0.06, 0.08);
-    },
-    snare(t, v = 1) {
-      hiss(t, 0.15, 0.3 * v, 1600, 'highpass', B.d);
-      tone(210, t, 0.09, 0.26 * v, 'triangle', 130, B.d);
-      if (v > 0.6) hiss(t, 0.3, 0.05, 2600, 'bandpass', B.rs);
-    },
-    gate(t, v = 1) {
-      hiss(t, 0.24, 0.3 * v, 1100, 'highpass', B.d);
-      tone(180, t, 0.13, 0.3 * v, 'triangle', 110, B.d);
-      hiss(t, 0.35, 0.12, 1800, 'bandpass', B.rs);
-    },
-    clap(t, v = 1) {
-      for (const q of [0, 0.011, 0.023]) hiss(t + q, 0.03, 0.2 * v, 1250, 'bandpass', B.d);
-      hiss(t + 0.03, 0.13, 0.26 * v, 1350, 'bandpass', B.d);
-    },
-    hat(t, v = 1) {
-      hiss(t, 0.035, 0.11 * v, 8800, 'highpass', B.d);
-    },
-    ohat(t, v = 1) {
-      hiss(t, 0.2, 0.1 * v, 7600, 'highpass', B.d);
-    },
-    shk(t, v = 1) {
-      hiss(t, 0.05, 0.06 * v, 6000, 'bandpass', B.d);
-    },
-    rim(t, v = 1) {
-      tone(1750, t, 0.03, 0.16 * v, 'triangle', 1500, B.d);
-      hiss(t, 0.02, 0.1 * v, 2500, 'bandpass', B.d);
-    },
-    cow(t, v = 1) {
-      tone(562, t, 0.12, 0.07 * v, 'square', 0, B.d);
-      tone(845, t, 0.12, 0.06 * v, 'square', 0, B.d);
-    },
-    cgh(t, v = 1) {
-      tone(330, t, 0.13, 0.22 * v, 'sine', 290, B.d);
-      hiss(t, 0.015, 0.07 * v, 2400, 'bandpass', B.d);
-    },
-    cgl(t, v = 1) {
-      tone(215, t, 0.19, 0.26 * v, 'sine', 185, B.d);
-    },
-    tom(t, f, v = 1) {
-      tone(f, t, 0.24, 0.42 * v, 'sine', f * 0.55, B.d);
-      hiss(t, 0.03, 0.06 * v, 1500, 'bandpass', B.d);
-    },
-    crash(t, v = 1) {
-      hiss(t, 1.3, 0.13 * v, 5200, 'highpass', B.d);
-      hiss(t, 0.9, 0.06 * v, 3000, 'bandpass', B.rs);
-    },
-    rise(t, d) {
-      const s = ac.createBufferSource(),
-        g = ac.createGain();
-      s.buffer = nbuf;
-      s.loop = true;
-      const f = filt('bandpass', 400, 1.5, g);
-      f.frequency.setValueAtTime(400, t);
-      f.frequency.exponentialRampToValueAtTime(7500, t + d);
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.exponentialRampToValueAtTime(0.13, t + d);
-      g.gain.linearRampToValueAtTime(0, t + d + 0.03);
-      g.connect(B.d);
-      s.connect(f);
-      s.start(t);
-      s.stop(t + d + 0.05);
-    },
-    bass(t, m, d, k) {
-      const f = hz(m),
-        e = t + d + 0.12,
-        g = held(t, d, k === 'sub' ? 0.4 : 0.3, 0.006, 0.06);
-      if (k === 'sub') {
-        osc('sine', f, t, e, g);
-        osc('triangle', f * 2, t, e, filt('lowpass', 900, 1, held(t, min(d, 0.12), 0.1, 0.004)));
-        return;
-      }
-      const q = filt('lowpass', 300, k === 'acid' ? 9 : k === 'slap' ? 5 : 2, g),
-        top = k === 'gtr' ? 1100 : k === 'reese' ? 650 : k === 'slap' ? 2600 : 1500;
-      q.frequency.setValueAtTime(top, t);
-      q.frequency.exponentialRampToValueAtTime(k === 'reese' ? 380 : 240, t + max(0.08, min(d, 0.3)));
-      if (k === 'chip') {
-        osc('triangle', f, t, e, g);
-        return;
-      }
-      osc(k === 'slap' ? 'square' : 'sawtooth', f, t, e, q);
-      if (k === 'reese') osc('sawtooth', f, t, e, q, 18);
-      osc('sine', f, t, e, g);
-    },
-    chord(t, ms, d, k, v = 1) {
-      ms.forEach((m, i) => {
-        const f = hz(m);
-        if (k === 'ep') {
-          const g = env(t, max(0.5, d + 0.35), 0.1 * v, B.m);
-          send(g, 0.35, 0.12);
-          const c = osc('sine', f, t, t + d + 1, g),
-            mo = ac.createGain();
-          mo.gain.setValueAtTime(f * 1.6, t);
-          mo.gain.exponentialRampToValueAtTime(f * 0.05, t + 0.4);
-          osc('sine', f * 2, t, t + d + 1, mo);
-          mo.connect(c.frequency);
-        } else if (k === 'piano') {
-          const g = env(t, max(0.35, d + 0.25), 0.105 * v, B.m),
-            q = filt('lowpass', 3800, 0.7, g);
-          send(g, 0.25);
-          q.frequency.exponentialRampToValueAtTime(900, t + 0.35);
-          osc('triangle', f, t, t + d + 0.8, q);
-          osc('sawtooth', f, t, t + d + 0.8, filt('lowpass', 2400, 0.5, env(t, 0.22, 0.035 * v, B.m)), 4);
-          osc('sine', f * 3, t, t + 0.2, env(t, 0.09, 0.022 * v, B.m));
-        } else if (k === 'clav') {
-          const g = env(t, 0.13, 0.11 * v, B.m),
-            q = filt('bandpass', 1400, 1.4, g);
-          q.frequency.setValueAtTime(2600, t);
-          q.frequency.exponentialRampToValueAtTime(700, t + 0.1);
-          osc('square', f, t, t + 0.2, q);
-        } else if (k === 'organ') {
-          const g = held(t, min(d, 0.16), 0.045 * v, 0.004, 0.05);
-          send(g, 0.3);
-          [1, 2, 3, 4].forEach((h, j) => osc('sine', f * h, t, t + d + 0.2, j === 2 ? filt('allpass', 800, 1, g) : g));
-        } else if (k === 'gtr') {
-          if (i > 1) return;
-          const g = held(t, d * 0.92, 0.05 * v, 0.004, 0.05),
-            q = filt('lowpass', 2300, 1.2, g);
-          osc('sawtooth', f / 2, t, t + d + 0.2, q, -7);
-          osc('sawtooth', (f / 2) * 1.4983, t, t + d + 0.2, q, 6);
-          osc('square', f / 2, t, t + d + 0.2, q, 3);
-        } else if (k === 'sq') {
-          osc('square', f, t, t + d + 0.2, held(t, min(d, 0.1), 0.035 * v, 0.002, 0.03));
-        } else {
-          const g = held(t, d, 0.032 * v, k === 'pad' ? 0.16 : 0.05, 0.4);
-          send(g, 0.6);
-          const q = filt('lowpass', k === 'pad' ? 1500 : 2600, 0.6, g);
-          osc('sawtooth', f, t, t + d + 0.6, q, -9);
-          osc('sawtooth', f, t, t + d + 0.6, q, 9);
-        }
-      });
-    },
-    lead(t, m, d, k, v = 1) {
-      const f = hz(m),
-        e = t + d + 0.25,
-        vib = (o) => {
-          if (d < 0.28) return;
-          const l = ac.createGain();
-          l.gain.setValueAtTime(0, t);
-          l.gain.linearRampToValueAtTime(f * 0.011, t + 0.3);
-          osc('sine', 5.6, t, e, l);
-          l.connect(o.frequency);
-        };
-      if (k === 'brass') {
-        const g = held(t, d * 0.9, 0.085 * v, 0.018, 0.07);
-        send(g, 0.35, 0.1);
-        const q = filt('lowpass', 900, 1.5, g);
-        q.frequency.setValueAtTime(700, t);
-        q.frequency.linearRampToValueAtTime(3200, t + 0.05);
-        q.frequency.setTargetAtTime(1700, t + 0.06, 0.1);
-        vib(osc('sawtooth', f, t, e, q, -6));
-        osc('sawtooth', f, t, e, q, 7);
-      } else if (k === 'flute') {
-        const g = held(t, d * 0.95, 0.13 * v, 0.03, 0.09);
-        send(g, 0.5, 0.2);
-        vib(osc('sine', f, t, e, g));
-        osc('triangle', f * 2, t, e, held(t, d * 0.9, 0.018 * v, 0.02));
-        hiss(t, 0.05, 0.02 * v, f * 2, 'bandpass', B.m);
-      } else if (k === 'bell') {
-        const g = env(t, max(0.5, d + 0.4), 0.13 * v, B.m);
-        send(g, 0.5, 0.25);
-        const c = osc('sine', f, t, t + 1.2, g),
-          mo = ac.createGain();
-        mo.gain.setValueAtTime(f * 2.2, t);
-        mo.gain.exponentialRampToValueAtTime(f * 0.04, t + 0.5);
-        osc('sine', f * 3.5, t, t + 1.2, mo);
-        mo.connect(c.frequency);
-      } else if (k === 'marim') {
-        const g = env(t, 0.38, 0.2 * v, B.m);
-        send(g, 0.35, 0.12);
-        osc('sine', f, t, t + 0.5, g);
-        osc('sine', f * 4, t, t + 0.12, env(t, 0.07, 0.06 * v, B.m));
-      } else if (k === 'clar') {
-        const g = held(t, d * 0.9, 0.075 * v, 0.015, 0.06);
-        send(g, 0.35, 0.12);
-        vib(osc('square', f, t, e, filt('lowpass', min(5000, f * 3.2), 0.8, g)));
-      } else if (k === 'gtr') {
-        const g = held(t, d * 0.96, 0.075 * v, 0.006, 0.08);
-        send(g, 0.3, 0.3);
-        const q = filt('lowpass', 2800, 2.5, g);
-        vib(osc('sawtooth', f, t, e, q, -5));
-        osc('square', f, t, e, q, 5);
-      } else if (k === 'chip') {
-        const g = held(t, d * 0.8, 0.07 * v, 0.003, 0.03);
-        send(g, 0.06, 0.16);
-        vib(osc('square', f, t, e, g));
-      } else {
-        const g = held(t, d * 0.92, 0.06 * v, 0.012, 0.12);
-        send(g, 0.4, 0.3);
-        const q = filt('lowpass', 4200, 1.2, g);
-        [-12, 0, 12].forEach((c, i) => {
-          const o = osc('sawtooth', f, t, e, q, c);
-          i === 1 && vib(o);
-        });
-      }
-    },
-    arp(t, m, k, v = 1) {
-      if (k === 'chip') {
-        osc('square', hz(m), t, t + 0.1, env(t, 0.07, 0.035 * v, B.m));
-        return;
-      }
-      const g = env(t, 0.16, 0.06 * v, B.m);
-      send(g, 0.25, 0.3);
-      const q = filt('lowpass', 2600, 3, g);
-      q.frequency.exponentialRampToValueAtTime(600, t + 0.12);
-      osc('sawtooth', hz(m), t, t + 0.2, q);
-    },
+  const rimS = (t, v = 1) => {
+    tone(1750, t, 0.03, 0.16 * v, 'triangle', 1500, B.d);
+    hiss(t, 0.02, 0.1 * v, 2500, 'bandpass', B.d);
   };
 
   /* ---------- songs: written from a style, a key, two chord loops and a motif ---------- */
@@ -1432,7 +1207,27 @@
       }
     return a;
   };
-  const cache = {};
+  const cache = {},
+    LOUD = {
+      swing: 0.422,
+      bossa: 0.492,
+      latin: 0.396,
+      brk: 0.421,
+      ska: 0.493,
+      lofi: 0.615,
+      reggae: 0.678,
+      funk: 0.449,
+      disco: 0.417,
+      chip: 0.374,
+      barn: 0.572,
+      march: 0.438,
+      box: 0.528,
+      synth: 0.439,
+      samba: 0.423,
+      house: 0.39,
+      rock: 0.375,
+      tech: 0.434,
+    };
   function compile(id, L) {
     // L:[name,style,root,scale,bpm,A,B]
     if (cache[id]) return cache[id];
@@ -1575,6 +1370,82 @@
       }
       if (b % 8 === 0 || b === 20) add(b * 16, 'crash', 1);
     }
+    /* ----- the big sound: layers on top of the tune. They are only there to be heard, the steps come from the lists above ----- */
+    const xt = Array.from({ length: N * 16 + 17 }, () => []),
+      xa = (st, ...a) => xt[st].push(a),
+      S = L[1],
+      EL = 'tech house disco synth brk chip'.includes(S),
+      HORN = 'funk ska latin samba swing reggae'.includes(S),
+      CALM = 'bossa lofi box'.includes(S);
+    for (let b = 0; b < N; b++) {
+      const s = sec(b),
+        o = b * 16,
+        up = b >= 24 ? 2 : 0,
+        cy = voice(chord(b), 3).map((m) => m + up),
+        top = cy[2] + 12,
+        F = s === 'F',
+        hot = F || s === 'B',
+        late = b % 4 === 3;
+      if ((b && b % 8 === 0 && b !== 16) || b === 20) xa(o, 'boom', CALM ? 0.4 : 0.85);
+      if ((b === 7 || b === 23) && !CALM) xa(o, 'rise', 16);
+      if (hot && S !== 'chip') xa(o, 'chord', [cy[1] + 12, top], 15.5, 'str2', CALM ? 0.6 : 0.85);
+      if (!CALM && (F || s === 'A2')) {
+        for (const i of [4, 12]) xa(o + i, 'clap', 0.6);
+        for (let i = 2; i < 16; i += 4) if (y.h[i] !== 'o') xa(o + i, 'ohat', F ? 0.7 : 0.45);
+      }
+      if (F && !CALM) for (let i = 0; i < 16; i += 2) xa(o + i, 'ride', i % 4 ? 0.6 : 1);
+      if (EL && S !== 'chip' && hot)
+        [...(late ? 'x..x..x.x.x.x.x.' : 'x..x..x...x.x...')].forEach(
+          (c, i) =>
+            c === 'x' &&
+            xa(
+              o + i,
+              'chord',
+              cy.map((m) => m + 12),
+              2,
+              'sq',
+              F ? 0.95 : 0.7,
+            ),
+        );
+      if (EL && (s === 'A2' || (s === 'A' && b > 3)))
+        for (let i = 0; i < 16; i += S === 'chip' ? 1 : 2)
+          xa(
+            o + i,
+            'arp',
+            cy[[0, 1, 2, 1][(i >> (S === 'chip' ? 0 : 1)) % 4]] + 12,
+            S === 'chip' ? 'chip' : 'saw',
+            i % 4 ? 0.5 : 0.75,
+          );
+      if (HORN && hot)
+        [...(late ? 'x..x..x.x.......' : 'x..x............')].forEach(
+          (c, i) => c === 'x' && cy.forEach((m) => xa(o + i, 'lead', m, i === 8 ? 3 : 1.6, 'brass', F ? 0.55 : 0.42)),
+        );
+      if (S === 'rock' && hot) xa(o, 'chord', [cy[0] + 12], 15.5, 'gtr', 0.7);
+      if (S === 'swing' || S === 'barn' || S === 'march')
+        if (F)
+          for (const i of [0, 8])
+            xa(
+              o + i,
+              'chord',
+              cy.map((m) => m - 12),
+              6,
+              'organ',
+              0.5,
+            );
+      if (s === 'K') {
+        xa(
+          o,
+          'chord',
+          cy.map((m) => m - 12),
+          15.5,
+          'pad',
+          0.9,
+        );
+        tA[b - 16].forEach((n, i) => n.s % 4 === 0 && xa(o + n.s, 'lead', dm(n.d, 12), 4, S === 'chip' ? 'chip' : 'bell', 0.5));
+      }
+      if (CALM && hot) for (const i of [6, 14]) xa(o + i, 'lead', top + (i > 8 ? 0 : -0), 2, 'bell', 0.22);
+    }
+    xa(N * 16, 'boom', CALM ? 0.4 : 0.9);
     const e = N * 16;
     add(e, 'crash', 1);
     add(e, 'kick', 1);
@@ -1599,26 +1470,15 @@
     for (let b = 0; b < 4; b++) groove((s, ...a) => pr[s].push(a), b, L[5][b], { dr: 1, h: 1, b: 1, c: 0.5 });
     const tune = [tA, tB].flat(2).map((n) => dm(n.d, 12));
     return (cache[id] = {
-      g: {
-        funk: 0.62,
-        rock: 0.66,
-        disco: 0.7,
-        brk: 0.66,
-        ska: 0.66,
-        synth: 0.7,
-        house: 0.72,
-        swing: 0.8,
-        bossa: 0.85,
-        latin: 0.92,
-        chip: 1.15,
-        reggae: 0.9,
-        lofi: 0.85,
-        barn: 0.85,
-        march: 0.85,
-        box: 1,
-        tech: 0.66,
-        samba: 0.85,
-      }[L[1]],
+      id,
+      xt,
+      bk: {
+        set: CALM || S === 'samba' || S === 'reggae' ? 'soft' : EL || S === 'rock' ? 'big' : 'live',
+        duck: { tech: 0.62, house: 0.62, disco: 0.5, synth: 0.55, brk: 0.34, chip: 0.3, rock: 0.2 }[S] ?? 0.12,
+        sweep: { tech: 4, house: 4, synth: 4, disco: 3 }[S] || 0,
+        room: { box: 2.2, lofi: 1.9, synth: 2.1, bossa: 1.7 }[S] || 1.35,
+        v: LOUD[S] || 0.5,
+      },
       ev,
       pr,
       sw: y.sw || 0,
@@ -1628,24 +1488,1133 @@
       bars: N,
     });
   }
-  function playStep(list, t, spb) {
-    const u = spb / 4;
-    for (const a of list) {
-      const f = a[0];
-      if (f === 'bass') I.bass(t, a[1], a[2] * u, a[3]);
-      else if (f === 'chord') I.chord(t, a[1], a[2] * u, a[3], a[4]);
-      else if (f === 'lead') I.lead(t, a[1], a[2] * u, a[3], a[4]);
-      else if (f === 'rise') I.rise(t, a[1] * u);
-      else I[f](t, a[1], a[2], a[3]);
-    }
-  }
-
   /* weights for the tempo and phase candidates, fitted on 56 songs with known beats */
   /* ---------- your own song: find its beats ----------
    1. Onset strength: log spectrum in 40 bands, positive change against a frequency-smoothed past (SuperFlux idea).
    2. Tempo candidates from autocorrelation at 1, 2, 4 and 8 beats.
    3. Each candidate is fitted as one steady grid over the whole song, tempo and phase together.
    4. If the song drifts, dynamic programming (Ellis 2007) follows it beat by beat instead. */
+  /* ---------- the band: plays the built-in tunes and the title songs ----------
+   Nothing of this happens while you play. A tune is made ahead of time in a background thread, piece by piece, and the game only plays the recording.
+   Every different note is made once and used again wherever it comes back, so there is room for big sounds on a small phone.
+   This function runs in a worker, so it may not use anything from outside itself */
+  function BAND(sr) {
+    const PI = Math.PI,
+      TAU = 2 * PI,
+      abs = Math.abs,
+      min = Math.min,
+      max = Math.max,
+      exp = Math.exp,
+      clamp = (x, a, b) => (x < a ? a : x > b ? b : x),
+      F32 = Float32Array,
+      hz = (m) => 440 * 2 ** ((m - 69) / 12);
+    let sd = 1;
+    const rnd = () => {
+      sd = (sd + 0x6d2b79f5) | 0;
+      let t = Math.imul(sd ^ (sd >>> 15), 1 | sd);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    // one wave in many versions: high notes use one with fewer overtones, so that nothing whistles
+    const TS = 2048,
+      SIN = new F32(TS + 1);
+    for (let i = 0; i <= TS; i++) SIN[i] = Math.sin((TAU * i) / TS);
+    const waves = (amp) => {
+      const T = [];
+      for (let k = 0; k < 11; k++) {
+        const H = max(1, 1024 >> k),
+          t = new F32(TS + 1);
+        for (let h = 1; h <= H; h++) {
+          const a = amp(h);
+          if (!a) continue;
+          const soft = a * (H > 8 ? 1 - (0.5 * h) / H : 1);
+          for (let i = 0; i < TS; i++) t[i] += soft * SIN[(i * h) & (TS - 1)];
+        }
+        t[TS] = t[0];
+        T.push(t);
+      }
+      return T;
+    };
+    const WV = {};
+    const wave = (k) =>
+      (WV[k] ||=
+        k === 'sin'
+          ? null
+          : waves(
+              {
+                saw: (h) => 0.6 / h,
+                sqr: (h) => (h & 1 ? 0.8 / h : 0),
+                tri: (h) => (h & 1 ? (0.8 * (h & 2 ? -1 : 1)) / h / h : 0),
+                pul: (h) => (0.75 * Math.sin(PI * h * 0.25)) / h,
+                org: (h) => [0, 0.5, 0.42, 0.3, 0.2, 0, 0.12, 0, 0.14][h] || 0,
+              }[k],
+            ));
+    const table = (k, f) => (k === 'sin' ? SIN : wave(k)[clamp(Math.ceil(Math.log2((f * 2.3 * 1024) / sr)), 0, 10)]);
+    /* adds one oscillator to o. e(t) is its loudness, p(t) an optional bend: both are looked up every 32 samples */
+    function osc(o, k, f, e, { ph = rnd(), p = null, a = 1, from = 0 } = {}) {
+      const T = table(k, f),
+        n = o.length;
+      let x = ph * TS,
+        st = (f * TS) / sr,
+        g = e(0) * a;
+      for (let i = from; i < n;) {
+        const z = min(n, i + 32),
+          t = (z - from) / sr,
+          g2 = e(t) * a,
+          d = (g2 - g) / (z - i);
+        if (p) st = (f * p(t) * TS) / sr;
+        for (; i < z; i++) {
+          const j = x | 0;
+          o[i] += (T[j] + (T[j + 1] - T[j]) * (x - j)) * g;
+          g += d;
+          x += st;
+          if (x >= TS) x -= TS;
+        }
+        g = g2;
+      }
+    }
+    /* a clean two-pole filter that can move. c(t): how high it is open */
+    function filt(o, ty, c, q = 0.7) {
+      let a = 0,
+        b = 0;
+      const n = o.length;
+      for (let i = 0; i < n;) {
+        const z = min(n, i + 32),
+          g = Math.tan(PI * min(0.45, (typeof c === 'number' ? c : c(i / sr)) / sr)),
+          k = 1 / q,
+          a1 = 1 / (1 + g * (g + k)),
+          a2 = g * a1,
+          a3 = g * a2;
+        for (; i < z; i++) {
+          const v = o[i] - b,
+            x = a1 * a + a2 * v,
+            y = b + a2 * a + a3 * v;
+          a = 2 * x - a;
+          b = 2 * y - b;
+          o[i] = ty === 'lp' ? y : ty === 'hp' ? o[i] - k * x - y : x * k;
+        }
+      }
+      return o;
+    }
+    const noise = (o, e) => {
+        for (let i = 0, n = o.length; i < n; i++) o[i] += (rnd() * 2 - 1) * e(i / sr);
+        return o;
+      },
+      drive = (o, g, v = 1) => {
+        const w = v / Math.tanh(max(0.4, g) * 0.8);
+        for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i] * g) * w;
+        return o;
+      },
+      gain = (o, e) => {
+        for (let i = 0, n = o.length; i < n; i++) o[i] *= e(i / sr);
+        return o;
+      },
+      N = (s) => new F32(Math.ceil(s * sr));
+    const pluck =
+        (d, at = 0.002) =>
+        (t) =>
+          (t < at ? t / at : 1) * exp((-max(0, t - at) * 4.6) / d),
+      held =
+        (d, a = 0.01, r = 0.09, s = 0.75) =>
+        (t) =>
+          (t < a ? t / a : s + (1 - s) * exp(-(t - a) * 5)) * (t > d ? exp((-(t - d) * 4.6) / r) : 1);
+    const vib = (d, amt = 0.007, sp = 5.6) =>
+      d < 0.24 ? null : (t) => 1 + amt * clamp((t - 0.14) * 5, 0, 1) * Math.sin(TAU * sp * t);
+    const out = (l, r, x = {}) => ({ l, r: r || l, ...x });
+    /* many saws next to each other, a bit out of tune, from left to right */
+    function wide(f, len, e, { n = 5, det = 13, w = 1, p = null, k = 'saw' } = {}) {
+      const l = N(len),
+        r = N(len);
+      for (let i = 0; i < n; i++) {
+        const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0,
+          m = N(len),
+          fr = f * 2 ** ((u * abs(u) ** 0.4 * det) / 1200),
+          g = (i === n >> 1 ? 1 : 0.72) / Math.sqrt(n);
+        osc(m, k, fr, () => g, { p });
+        const a = ((u * w + 1) * PI) / 4,
+          gl = Math.cos(a) * 1.3,
+          gr = Math.sin(a) * 1.3;
+        for (let j = 0; j < m.length; j++) {
+          l[j] += m[j] * gl;
+          r[j] += m[j] * gr;
+        }
+      }
+      gain(l, e);
+      gain(r, e);
+      return [l, r];
+    }
+    const both = ([l, r], f) => {
+      f(l);
+      f(r);
+      return [l, r];
+    };
+    // a struck string: every overtone dies out at its own pace
+    function string(f, len, d, bright, at = 0.0015) {
+      const o = N(len);
+      for (let h = 1; h <= 9; h++) {
+        const fh = f * h * Math.sqrt(1 + 0.0004 * h * h);
+        if (fh > sr * 0.42) break;
+        osc(o, 'sin', fh, pluck(d / (1 + 0.32 * (h - 1)), at), { a: bright ** (h - 1) / (1 + 0.22 * h), ph: 0 });
+      }
+      return o;
+    }
+
+    /* ----- drums. Y is the character of the set: big, soft or live ----- */
+    const metal = (d, hp, v, n = 0.55) => {
+      const o = N(d * 1.25);
+      for (const f of [2053, 3063, 3694, 4577, 5402, 8003]) osc(o, 'sqr', f, pluck(d, 0.0008), { a: 0.13 });
+      noise(o, (t) => n * pluck(d, 0.0008)(t));
+      filt(o, 'hp', hp, 0.8);
+      filt(o, 'hp', hp * 0.8, 0.7);
+      return gain(o, () => v);
+    };
+    const D = {
+      kick(Y) {
+        const big = Y === 'big',
+          soft = Y === 'soft',
+          o = N(big ? 0.42 : soft ? 0.3 : 0.3),
+          f0 = big ? 47 : soft ? 50 : 54,
+          sw = big ? 230 : soft ? 90 : 190;
+        let ph = 0;
+        for (let i = 0; i < o.length; i++) {
+          const t = i / sr;
+          ph += (f0 + sw * exp(-t / 0.011) + (big ? 85 : 45) * exp(-t / 0.045)) / sr;
+          o[i] = Math.sin(TAU * ph) * (t < 0.0012 ? t / 0.0012 : 1) * exp(-max(0, t - (big ? 0.09 : 0.03)) * (big ? 13 : 17));
+        }
+        noise(o, (t) => (soft ? 0.08 : 0.34) * exp(-t / 0.0022));
+        if (!soft) drive(o, big ? 2.1 : 1.7, 0.86);
+        filt(o, 'lp', soft ? 3200 : 9000);
+        return out(o, 0, { g: soft ? 0.72 : big ? 0.76 : 0.88 });
+      },
+      snare(Y) {
+        const soft = Y === 'soft',
+          o = N(0.34),
+          b = N(0.34);
+        noise(o, (t) => (soft ? 0.5 : 0.85) * (exp(-t / (soft ? 0.035 : 0.055)) + 0.12 * exp(-t / 0.13)));
+        filt(o, 'hp', soft ? 1500 : 1050, 0.8);
+        filt(o, 'lp', 9800);
+        osc(b, 'sin', soft ? 205 : 188, pluck(0.15, 0.0008), { a: 0.75, ph: 0, p: (t) => 1 + 0.55 * exp(-t / 0.011) });
+        osc(b, 'tri', 333, pluck(0.09, 0.0008), { a: 0.34, ph: 0 });
+        for (let i = 0; i < o.length; i++) o[i] = o[i] * 0.62 + b[i];
+        if (!soft) drive(o, 1.7, 0.8);
+        return out(o, 0, { g: soft ? 0.42 : 0.62, rv: 0.16 });
+      },
+      gate() {
+        const o = N(0.5);
+        noise(o, (t) => 0.9 * (t < 0.17 ? 0.85 + 0.15 * exp(-t / 0.02) : exp(-(t - 0.17) / 0.03)));
+        filt(o, 'hp', 650);
+        filt(o, 'lp', 7200);
+        const b = N(0.5);
+        osc(b, 'sin', 172, pluck(0.24, 0.0008), { a: 0.9, ph: 0, p: (t) => 1 + 0.6 * exp(-t / 0.014) });
+        for (let i = 0; i < o.length; i++) o[i] = o[i] * 0.6 + b[i];
+        drive(o, 1.9, 0.8);
+        return out(o, 0, { g: 0.66, rv: 0.34 });
+      },
+      clap() {
+        const m = () => {
+          const o = N(0.4);
+          noise(o, (t) => {
+            let v = 0;
+            for (const q of [0, 0.0095, 0.021]) if (t >= q) v += exp(-(t - q) / 0.0045);
+            return 0.8 * (v + (t > 0.029 ? 0.75 * exp(-(t - 0.029) / 0.062) : 0));
+          });
+          filt(o, 'bp', 1350, 0.75);
+          filt(o, 'hp', 620);
+          return drive(o, 2.4, 0.75);
+        };
+        return out(m(), m(), { g: 0.6, rv: 0.2 });
+      },
+      hat(Y) {
+        return out(metal(Y === 'soft' ? 0.045 : 0.05, 7600, 1), 0, { g: 0.3, pan: 0.28 });
+      },
+      ohat() {
+        return out(metal(0.26, 7000, 1), metal(0.26, 7100, 1), { g: 0.27 });
+      },
+      ride() {
+        return out(metal(0.5, 5200, 1, 0.2), metal(0.5, 5300, 1, 0.2), { g: 0.13 });
+      },
+      shk() {
+        const o = N(0.09);
+        noise(o, (t) => (t < 0.014 ? t / 0.014 : exp(-(t - 0.014) / 0.02)));
+        filt(o, 'bp', 6300, 0.9);
+        return out(o, 0, { g: 0.3, pan: -0.42 });
+      },
+      rim() {
+        const o = N(0.09);
+        osc(o, 'tri', 1720, pluck(0.05, 0.0004), { a: 0.8, ph: 0 });
+        osc(o, 'sin', 820, pluck(0.035, 0.0004), { a: 0.5, ph: 0 });
+        noise(o, (t) => 0.35 * exp(-t / 0.004));
+        filt(o, 'hp', 500);
+        return out(o, 0, { g: 0.42, pan: 0.12, rv: 0.16 });
+      },
+      cow() {
+        const o = N(0.3);
+        osc(o, 'sqr', 562, pluck(0.2, 0.0008), { a: 0.4 });
+        osc(o, 'sqr', 845, pluck(0.16, 0.0008), { a: 0.35 });
+        filt(o, 'bp', 1300, 0.8);
+        return out(o, 0, { g: 0.24, pan: 0.35, rv: 0.08 });
+      },
+      cgh() {
+        const o = N(0.26);
+        osc(o, 'sin', 335, pluck(0.17, 0.001), { ph: 0, p: (t) => 1 + 0.12 * exp(-t / 0.02) });
+        noise(o, (t) => 0.22 * exp(-t / 0.004));
+        return out(o, 0, { g: 0.42, pan: 0.36, rv: 0.12 });
+      },
+      cgl() {
+        const o = N(0.36);
+        osc(o, 'sin', 214, pluck(0.26, 0.001), { ph: 0, p: (t) => 1 + 0.14 * exp(-t / 0.025) });
+        noise(o, (t) => 0.18 * exp(-t / 0.005));
+        return out(o, 0, { g: 0.48, pan: 0.2, rv: 0.12 });
+      },
+      tom(Y, f) {
+        const o = N(0.5);
+        osc(o, 'sin', f * 0.62, pluck(0.42, 0.001), { ph: 0, p: (t) => 1 + 0.75 * exp(-t / 0.05) });
+        noise(o, (t) => 0.25 * exp(-t / 0.007));
+        drive(o, 1.6, 0.9);
+        return out(o, 0, { g: 0.6, pan: clamp((f - 190) / 110, -0.7, 0.7), rv: 0.16 });
+      },
+      crash() {
+        const m = () => {
+          const o = N(2.3);
+          for (const f of [2411, 3203, 4120, 5333, 6777, 8841])
+            osc(o, 'sqr', f * (1 + 0.03 * rnd()), (t) => 0.05 * exp(-t / 0.5));
+          noise(o, (t) => 0.62 * exp(-t / 0.42) + 0.3 * exp(-t / 0.05));
+          return filt(o, 'hp', 3600);
+        };
+        return out(m(), m(), { g: 0.27, rv: 0.1 });
+      },
+      boom() {
+        const o = N(1.5);
+        let ph = 0;
+        for (let i = 0; i < o.length; i++) {
+          const t = i / sr;
+          ph += (33 + 95 * exp(-t / 0.13)) / sr;
+          o[i] = Math.sin(TAU * ph) * exp(-t / 0.42);
+        }
+        drive(o, 1.6, 0.9);
+        return out(o, 0, { g: 0.36 });
+      },
+    };
+    /* a sweep that climbs into the next part */
+    function rise(d) {
+      const m = (s) => {
+        const o = N(d + 0.03);
+        noise(o, (t) => 0.8 * (t / d) ** 2.2 * (t > d ? 0 : 1));
+        filt(o, 'bp', (t) => 380 * (9500 / 380) ** (t / d), 1.1);
+        osc(o, 'saw', s, (t) => (t > d ? 0 : 0.13 * (t / d) ** 2), { p: (t) => 2 ** (2 * min(1, t / d)) });
+        return filt(o, 'hp', 300);
+      };
+      return out(m(110), m(110.9), { g: 0.34, rv: 0.25 });
+    }
+
+    /* ----- things with a pitch. d: how long, in seconds ----- */
+    const BASS = {
+      sub(f, d) {
+        const o = N(d + 0.12);
+        osc(o, 'sin', f, held(d, 0.005, 0.09, 0.85), { ph: 0 });
+        osc(o, 'tri', f * 2, pluck(0.22, 0.003), { a: 0.3, ph: 0 });
+        osc(o, 'sin', f * 3, pluck(0.1, 0.002), { a: 0.12, ph: 0 });
+        return drive(o, 1.35, 0.72);
+      },
+      acid(f, d) {
+        const o = N(d + 0.08);
+        osc(o, 'saw', f, held(d, 0.002, 0.05, 0.8), { a: 1 });
+        filt(o, 'lp', (t) => 210 + 2500 * exp(-t / 0.085), 4.2);
+        drive(o, 2.3, 0.62);
+        osc(o, 'sin', f, held(d, 0.003, 0.06, 0.85), { a: 0.46, ph: 0 });
+        return o;
+      },
+      saw(f, d) {
+        const o = N(d + 0.1);
+        osc(o, 'saw', f * 1.003, held(d, 0.003, 0.07, 0.8), { a: 0.6 });
+        osc(o, 'saw', f * 0.997, held(d, 0.003, 0.07, 0.8), { a: 0.6 });
+        filt(o, 'lp', (t) => 420 + 2100 * exp(-t / 0.11), 1.3);
+        drive(o, 1.6, 0.62);
+        osc(o, 'sin', f, held(d, 0.003, 0.07, 0.85), { a: 0.45, ph: 0 });
+        return o;
+      },
+      gtr(f, d) {
+        const o = string(f, d + 0.12, 1.5, 0.72);
+        gain(o, (t) => (t > d ? exp(-(t - d) / 0.018) : 1));
+        noise(o, (t) => 0.05 * exp(-t / 0.006));
+        osc(o, 'saw', f, held(d, 0.002, 0.05, 0.5), { a: 0.22 });
+        filt(o, 'lp', (t) => 900 + 1700 * exp(-t / 0.09), 0.9);
+        return drive(o, 1.8, 0.75);
+      },
+      slap(f, d) {
+        const o = string(f, d + 0.1, 1.1, 0.86);
+        osc(o, 'sqr', f, held(d, 0.001, 0.04, 0.5), { a: 0.3 });
+        gain(o, (t) => (t > d ? exp(-(t - d) / 0.012) : 1));
+        filt(o, 'lp', (t) => 650 + 4600 * exp(-t / 0.05), 2.2);
+        drive(o, 2, 0.7);
+        osc(o, 'sin', f, held(d, 0.002, 0.05, 0.8), { a: 0.32, ph: 0 });
+        return o;
+      },
+      reese(f, d) {
+        const o = N(d + 0.14);
+        for (const q of [-19, -6, 7, 20]) osc(o, 'saw', f * 2 ** (q / 1200), held(d, 0.008, 0.11, 0.95), { a: 0.42 });
+        filt(o, 'lp', (t) => 430 + 260 * Math.sin(TAU * 0.55 * t) + 900 * exp(-t / 0.09), 1.8);
+        drive(o, 2, 0.62);
+        osc(o, 'sin', f, held(d, 0.006, 0.1, 0.95), { a: 0.42, ph: 0 });
+        return o;
+      },
+      chip(f, d) {
+        const o = N(d + 0.05);
+        osc(o, 'tri', f, held(d, 0.001, 0.02, 1), { a: 1.1 });
+        osc(o, 'pul', f, held(d, 0.001, 0.02, 0.8), { a: 0.18 });
+        return drive(o, 1.2, 0.75);
+      },
+    };
+    /* every one gives [left, right, how much echo, how much delay] */
+    const CHO = {
+      ep(f, d) {
+        const L = max(0.7, d + 0.5),
+          mk = (pan) => {
+            const o = N(L),
+              e = pluck(max(1.3, d * 2), 0.002);
+            let a = 0,
+              b = 0,
+              c = 0;
+            for (let i = 0; i < o.length; i++) {
+              const t = i / sr,
+                rl = t > d ? exp(-(t - d) * 5) : 1;
+              a += f / sr;
+              b += (f * 1.0007) / sr;
+              c += (f * 14) / sr;
+              if (!(i & 15)) o.q = e(t) * rl * (1 + 0.22 * pan * Math.sin(TAU * 4.7 * t));
+              o[i] =
+                o.q *
+                (Math.sin(TAU * a + (1.35 * exp(-t / 0.32) + 0.12) * Math.sin(TAU * b)) +
+                  0.16 * exp(-t / 0.06) * Math.sin(TAU * c));
+            }
+            return o;
+          };
+        return [mk(1), mk(-1), 0.24, 0.1, 0.3];
+      },
+      piano(f, d) {
+        const L = max(0.5, d + 0.35),
+          mk = (q) => {
+            const o = string(f * q, L, 2.4 * (261 / f) ** 0.4, 0.66);
+            noise(o, (t) => 0.05 * exp(-t / 0.004));
+            return gain(
+              filt(o, 'lp', (t) => 1700 + 5200 * exp(-t / 0.2), 0.6),
+              (t) => (t > d ? exp(-(t - d) * 9) : 1),
+            );
+          };
+        return [mk(1.0006), mk(0.9994), 0.2, 0.03, 0.4];
+      },
+      clav(f, d) {
+        const o = string(f, 0.32, 0.42, 0.9, 0.0005);
+        osc(o, 'pul', f, pluck(0.12, 0.001), { a: 0.4 });
+        filt(o, 'bp', (t) => 900 + 2600 * exp(-t / 0.05), 1.1);
+        drive(o, 1.6, 0.7);
+        return [o, o, 0.08, 0.08, 0.44];
+      },
+      organ(f, d) {
+        const L = d + 0.1,
+          mk = (s) => {
+            const o = N(L);
+            osc(o, 'org', f, held(d, 0.004, 0.04, 1), { p: (t) => 1 + 0.0035 * Math.sin(TAU * 6.4 * t + s) });
+            noise(o, (t) => 0.12 * exp(-t / 0.003));
+            return o;
+          };
+        return [mk(0), mk(PI), 0.2, 0.04, 0.24];
+      },
+      gtr(f, d) {
+        const mk = (q) => {
+          const o = N(d + 0.08);
+          for (const k of [0.5, 0.7492, 1]) osc(o, 'saw', f * k * q, held(d, 0.003, 0.05, 0.9), { a: 0.5 });
+          filt(o, 'hp', 110);
+          drive(o, 5.2, 0.55);
+          filt(o, 'lp', 3900, 0.8);
+          return filt(o, 'lp', 5200, 0.6);
+        };
+        return [mk(1.0025), mk(0.9975), 0.1, 0, 0.32];
+      },
+      sq(f, d) {
+        const [l, r] = both(wide(f, min(d, 0.17) + 0.14, pluck(0.24, 0.002), { n: 5, det: 16 }), (o) =>
+          filt(o, 'lp', (t) => 900 + 5200 * exp(-t / 0.07), 1.2),
+        );
+        return [l, r, 0.24, 0.16, 0.27];
+      },
+      pad(f, d) {
+        const [l, r] = both(wide(f, d + 0.5, held(d, min(0.22, d * 0.4), 0.45, 0.95), { n: 5, det: 15 }), (o) =>
+          filt(o, 'lp', (t) => 1100 + 900 * Math.sin(PI * min(1, t / max(0.1, d))), 0.7),
+        );
+        return [l, r, 0.42, 0, 0.17];
+      },
+      str2(f, d) {
+        const [l, r] = both(
+          wide(f, d + 0.35, held(d, min(0.09, d * 0.4), 0.3, 0.95), {
+            n: 5,
+            det: 11,
+            p: (t) => 1 + 0.0022 * Math.sin(TAU * 5.1 * t),
+          }),
+          (o) => {
+            filt(o, 'lp', 3300, 0.6);
+            filt(o, 'hp', 240);
+          },
+        );
+        return [l, r, 0.42, 0, 0.17];
+      },
+    };
+    const LEAD = {
+      saw(f, d) {
+        const p = vib(d),
+          [l, r] = both(wide(f, d + 0.22, held(d * 0.94, 0.006, 0.13, 0.85), { n: 7, det: 17, p }), (o) =>
+            filt(o, 'lp', (t) => 2600 + 5200 * exp(-t / 0.16), 0.9),
+          ),
+          lo = N(d + 0.22);
+        osc(lo, 'sqr', f / 2, held(d * 0.94, 0.006, 0.1, 0.8), { a: 0.2, p });
+        for (let i = 0; i < lo.length; i++) {
+          l[i] += lo[i];
+          r[i] += lo[i];
+        }
+        return [l, r, 0.26, 0.22, 0.42];
+      },
+      brass(f, d) {
+        const p = (t) => (1 - 0.05 * exp(-t / 0.018)) * (vib(d, 0.006, 5.2)?.(t) ?? 1),
+          [l, r] = both(wide(f, d + 0.13, held(d * 0.9, 0.016, 0.075, 0.8), { n: 4, det: 9, p }), (o) => {
+            filt(o, 'lp', (t) => 700 + 4300 * (t < 0.045 ? t / 0.045 : 0.45 + 0.55 * exp(-(t - 0.045) / 0.13)), 1);
+            drive(o, 1.5, 0.8);
+          });
+        return [l, r, 0.24, 0.08, 0.52];
+      },
+      flute(f, d) {
+        const o = N(d + 0.14),
+          p = vib(d, 0.008, 5.1),
+          e = held(d * 0.95, 0.035, 0.1, 0.92);
+        osc(o, 'sin', f, e, { p, ph: 0 });
+        osc(o, 'sin', f * 2, e, { a: 0.2, p, ph: 0 });
+        osc(o, 'sin', f * 3, e, { a: 0.07, p, ph: 0 });
+        const n = N(d + 0.14);
+        noise(n, (t) => 0.22 * exp(-t / 0.03) + 0.035 * e(t));
+        filt(n, 'bp', min(9000, f * 2), 1.4);
+        for (let i = 0; i < o.length; i++) o[i] += n[i];
+        return [o, o, 0.36, 0.18, 0.42];
+      },
+      bell(f, d) {
+        const L = max(1.1, d + 0.6),
+          o = N(L);
+        for (const [k, a, t] of [
+          [1, 1, 1.5],
+          [2.003, 0.45, 1],
+          [3.01, 0.26, 0.6],
+          [5.42, 0.2, 0.28],
+          [8.9, 0.1, 0.12],
+        ])
+          if (f * k < sr * 0.42) osc(o, 'sin', f * k, pluck(t, 0.0015), { a, ph: 0 });
+        const r = o.slice();
+        gain(o, (t) => 1 + 0.18 * Math.sin(TAU * 3.3 * t));
+        gain(r, (t) => 1 - 0.18 * Math.sin(TAU * 3.3 * t));
+        return [o, r, 0.36, 0.24, 0.3];
+      },
+      marim(f) {
+        const o = N(0.65);
+        osc(o, 'sin', f, pluck(0.6, 0.001), { ph: 0 });
+        osc(o, 'sin', f * 3.93, pluck(0.14, 0.0008), { a: 0.42, ph: 0 });
+        osc(o, 'sin', f * 9.2, pluck(0.04, 0.0006), { a: 0.2, ph: 0 });
+        noise(o, (t) => 0.12 * exp(-t / 0.003));
+        return [o, o, 0.26, 0.14, 0.52];
+      },
+      clar(f, d) {
+        const o = N(d + 0.1),
+          p = vib(d, 0.005, 5);
+        osc(o, 'sqr', f, held(d * 0.92, 0.018, 0.07, 0.88), { a: 0.75, p });
+        osc(o, 'saw', f, held(d * 0.92, 0.03, 0.07, 0.88), { a: 0.1, p });
+        filt(o, 'lp', (t) => f * (2.4 + 2.4 * min(1, t / 0.05)), 0.8);
+        return [o, o, 0.26, 0.12, 0.42];
+      },
+      gtr(f, d) {
+        const p = vib(d, 0.009, 5.4),
+          mk = (q) => {
+            const o = N(d + 0.16);
+            osc(o, 'saw', f * q, held(d * 0.97, 0.003, 0.1, 0.95), { a: 0.9, p });
+            osc(o, 'sqr', f * q * 1.002, held(d * 0.97, 0.003, 0.1, 0.95), { a: 0.4, p });
+            filt(o, 'hp', 180);
+            drive(o, 4.6, 0.55);
+            filt(o, 'lp', 4300, 1.1);
+            return o;
+          };
+        return [mk(1.0018), mk(0.9982), 0.2, 0.26, 0.4];
+      },
+      chip(f, d) {
+        const o = N(d * 0.85 + 0.05),
+          p = vib(d, 0.008, 6.5);
+        osc(o, 'pul', f, held(d * 0.82, 0.001, 0.025, 0.8), { a: 1, p });
+        osc(o, 'sqr', f * 2, pluck(0.05, 0.001), { a: 0.3 });
+        const r = N(d * 0.85 + 0.05);
+        osc(r, 'pul', f * 1.004, held(d * 0.82, 0.001, 0.025, 0.8), { a: 1, p });
+        return [o, r, 0.08, 0.2, 0.62];
+      },
+    };
+    function arp(f, k) {
+      if (k === 'chip') {
+        const o = N(0.11);
+        osc(o, 'pul', f, pluck(0.09, 0.0008));
+        return [o, o, 0.05, 0.14, 0.24];
+      }
+      const [l, r] = both(wide(f, 0.34, pluck(0.24, 0.0015), { n: 3, det: 12 }), (o) =>
+        filt(o, 'lp', (t) => 650 + 4600 * exp(-t / 0.055), 2),
+      );
+      return [l, r, 0.24, 0.3, 0.26];
+    }
+    /* the voice of the dog: a buzz through two mouth shapes */
+    function sing(f, d, v, to, c) {
+      const Z = { i: [430, 2300], u: [520, 1150], o: [620, 980], a: [880, 1450], m: [330, 820], w: [480, 1000] }[v],
+        n = N(d + 0.2),
+        w = v === 'w',
+        s = d,
+        p = (t) => {
+          const vb = 1 + 0.018 * clamp(t / min(0.35, d), 0, 1) * Math.sin(TAU * 5.8 * t);
+          return (
+            vb *
+            (w
+              ? t < d * 0.32
+                ? (to / f) ** (t / (d * 0.32))
+                : t < d * 0.7
+                  ? to / f
+                  : (to / f) * 2 ** ((-4 / 12) * clamp((t - d * 0.7) / (d * 0.3), 0, 1))
+              : 0.93 + 0.07 * min(1, t / 0.05))
+          );
+        },
+        e = held(d, 0.02, 0.08, 0.8);
+      osc(n, 'saw', f, () => 1, { p });
+      const a = n.slice(),
+        b = n.slice(),
+        lo = N(d + 0.2);
+      osc(lo, 'tri', f, () => 0.55, { p });
+      filt(a, 'bp', w ? (t) => 850 * (520 / 850) ** clamp(t / (d * 0.4), 0, 1) : Z[0], 3.2);
+      filt(b, 'bp', w ? (t) => 1500 * (950 / 1500) ** clamp(t / (d * 0.4), 0, 1) : Z[1], 7);
+      for (let i = 0; i < n.length; i++) n[i] = (a[i] + b[i] * 0.9 + lo[i]) * e(i / sr);
+      if (c === 0 || c === 1) {
+        const h = N(0.12);
+        noise(h, (t) => (c ? 0.5 : 0.3) * exp(-t / (c ? 0.007 : 0.02)));
+        filt(h, c ? 'lp' : 'hp', c ? 500 : 5200);
+        for (let i = 0; i < h.length && i < n.length; i++) n[i] += h[i];
+      }
+      return [n, n, 0.3, 0.14, v === 'm' ? 0.85 : 1.2];
+    }
+
+    /* ----- mixing ----- */
+    const DB = { kick: 1, bass: 0.62 };
+    /* q: ev (the notes on every sixteenth), xt (extra layers), spb, sw (swing), set (drums), duck (how much the kick pushes the rest down), sweep (bars that open up), v (loudness), loop */
+    async function render(q, part, stop, nap) {
+      sd = 7;
+      const u = q.spb / 4,
+        S = q.ev.length,
+        loop = !!q.loop,
+        W = loop ? q.steps * 2 : 0,
+        total = loop ? W * u : S * u + (q.tail ?? 2.2),
+        TOT = Math.ceil(total * sr),
+        TL = Math.ceil(5.2 * sr),
+        CH = Math.ceil(16 * u * sr),
+        LAT = 64;
+      const A = () => new F32(CH + TL),
+        dl = A(),
+        dr = A(),
+        ml = A(),
+        mr = A(),
+        bs = A(),
+        rl = A(),
+        rr = A(),
+        el = A(),
+        duck = new F32(CH + TL).fill(1),
+        note = new Map();
+      const mix = (o, at, v, pan, L, R, sl, srr, dly) => {
+        const p = ((pan + 1) * PI) / 4,
+          gl = v * Math.cos(p) * 1.4142,
+          gr = v * Math.sin(p) * 1.4142,
+          a = o.l,
+          b = o.r,
+          n = min(a.length, L.length - at);
+        for (let i = 0, j = at; i < n; i++, j++) {
+          L[j] += a[i] * gl;
+          R[j] += b[i] * gr;
+        }
+        if (sl)
+          for (let i = 0, j = at; i < n; i++, j++) {
+            rl[j] += a[i] * gl * sl;
+            rr[j] += b[i] * gr * sl;
+          }
+        if (dly) for (let i = 0, j = at; i < n; i++, j++) el[j] += (a[i] + b[i]) * 0.5 * v * dly;
+      };
+      const get = (k, f) => {
+          let o = note.get(k);
+          if (!o) {
+            o = f();
+            note.set(k, o);
+          }
+          return o;
+        },
+        Y = q.set || 'live',
+        R3 = (x) => Math.round(x * 1000) / 1000;
+      function play(a, at) {
+        const f = a[0];
+        if (f === 'bass') {
+          const d = R3(a[2] * u),
+            o = get(f + a[1] + a[3] + d, () => ({ l: BASS[a[3]](hz(a[1]), d) })),
+            x = o.l,
+            n = min(x.length, bs.length - at),
+            v = 0.43 * (a[4] ?? 1);
+          for (let i = 0; i < n; i++) bs[at + i] += x[i] * v;
+          return;
+        }
+        if (f === 'chord' || f === 'lead' || f === 'arp' || f === 'sing') {
+          const ms = f === 'chord' ? (a[3] === 'gtr' ? [a[1][0]] : a[1]) : [a[1]],
+            K = f === 'arp' ? a[2] : a[3],
+            v = (f === 'arp' ? a[3] : f === 'sing' ? 1 : a[4]) ?? 1,
+            d = R3(f === 'arp' ? 0.1 : f === 'sing' ? a[2] : a[2] * u);
+          ms.forEach((m, i) => {
+            const o = get(f + m + K + d, () => {
+              const [l, r, rv, dd, g] =
+                f === 'sing'
+                  ? sing(hz(m), d, K[0], hz(K[1] || m), K[2])
+                  : f === 'arp'
+                    ? arp(hz(m), K)
+                    : (f === 'chord' ? CHO : LEAD)[K](hz(m), d);
+              return { l, r, rv, dd, g };
+            });
+            mix(
+              o,
+              at,
+              v * o.g * (f === 'chord' ? 0.62 : f === 'sing' ? 0.5 : 0.6),
+              f === 'chord' && ms.length > 1 ? (i / (ms.length - 1) - 0.5) * 0.5 : f === 'arp' ? ((m % 3) - 1) * 0.5 : 0,
+              ml,
+              mr,
+              o.rv,
+              o.dd,
+            );
+          });
+          return;
+        }
+        if (f === 'rise') {
+          mix(
+            get('rise' + a[1], () => rise(a[1] * u)),
+            at,
+            1,
+            0,
+            dl,
+            dr,
+            0.2,
+            0,
+          );
+          return;
+        }
+        const o = get(f + (f === 'tom' ? a[1] : ''), () => D[f](Y, a[1])),
+          v = (f === 'tom' ? a[2] : a[1]) ?? 1;
+        mix(o, at, v * o.g, o.pan || 0, dl, dr, o.rv, 0);
+        if (f === 'kick' && q.duck) {
+          const h = Math.round(0.02 * sr),
+            e = min(duck.length, at + Math.round(min(0.34, q.spb * 0.85) * sr)),
+            dp = q.duck * min(1, v);
+          for (let i = at; i < e; i++) {
+            const t = (i - at) / (e - at),
+              g = 1 - dp * (1 - t) ** 1.6 * min(1, (i - at) / (h * 0.15) + 0.2);
+            if (g < duck[i]) duck[i] = g;
+          }
+        }
+      }
+      // the room, the echo, and the last touch: these remember where they were from one piece to the next
+      const RL = [1423, 1777, 2137, 2531, 2927, 3313, 3767, 4177].map((n) => ({
+          b: new F32(Math.round((n * sr) / 44100)),
+          i: 0,
+          z: 0,
+        })),
+        PRE = new F32(Math.round(0.018 * sr) * 2);
+      let pi = 0;
+      const EN = Math.round(q.spb * 0.75 * sr),
+        E1 = new F32(EN),
+        E2 = new F32(EN);
+      let ei = 0,
+        z1 = 0,
+        z2 = 0,
+        hp1 = 0,
+        hp2 = 0,
+        ar1 = 0,
+        ar2 = 0,
+        f1 = [0, 0],
+        f2 = [0, 0],
+        lg = 1;
+      const RT = [...RL.map((l) => 10 ** ((-3 * l.b.length) / sr / (q.room || 1.5)))];
+      const AC = 1 - exp((-TAU * 4200) / sr),
+        HL = new F32(LAT),
+        HR = new F32(LAT);
+      let done = 0,
+        s = 0;
+      const outs = [];
+      for (let c = 0; done < TOT; c++) {
+        const c0 = c * CH; // this piece starts at sample c0
+        for (;;) {
+          const at = s * u + (s % 2 ? q.sw * u : 0),
+            i = Math.round(at * sr) - c0;
+          if (i >= CH || (loop ? s >= W : s >= S)) break;
+          const l = q.ev[loop ? s % q.steps : s],
+            x = q.xt?.[loop ? s % q.steps : s];
+          if (l) for (const a of l) play(a, max(0, i));
+          if (x) for (const a of x) play(a, max(0, i));
+          s++;
+        }
+        const n = min(CH, TOT - done),
+          L = new F32(n),
+          R = new F32(n),
+          V = q.v || 1,
+          sw = q.sweep || 0,
+          B = 32;
+        for (let i = 0; i < n;) {
+          const z = min(n, i + B);
+          let g = 0,
+            on = 0;
+          if (sw) {
+            const t = (c0 + i) / sr / (16 * u * sw);
+            if (t < 1) {
+              on = 1;
+              g = Math.tan(PI * min(0.45, (500 * 30 ** t) / sr));
+            }
+          }
+          const a1 = 1 / (1 + g * (g + 1.25)),
+            a2 = g * a1,
+            a3 = g * a2;
+          for (; i < z; i++) {
+            let x = ml[i],
+              y = mr[i];
+            // echo that jumps from side to side
+            const o1 = E1[ei],
+              o2 = E2[ei];
+            z1 += (o1 - z1) * 0.42;
+            z2 += (o2 - z2) * 0.42;
+            E1[ei] = el[i] + z2 * 0.44;
+            E2[ei] = z1 * 0.72;
+            if (++ei >= EN) ei = 0;
+            x += z1 * 0.62;
+            y += z2 * 0.62;
+            rl[i] += z1 * 0.12;
+            rr[i] += z2 * 0.12;
+            // room: eight walls that throw the sound at each other
+            const p1 = PRE[pi],
+              p2 = PRE[pi + 1];
+            PRE[pi] = rl[i];
+            PRE[pi + 1] = rr[i];
+            pi += 2;
+            if (pi >= PRE.length) pi = 0;
+            let sum = 0,
+              w1 = 0,
+              w2 = 0;
+            const D8 = RL;
+            for (let k = 0; k < 8; k++) {
+              const q8 = D8[k];
+              q8.o = q8.b[q8.i];
+              sum += q8.o;
+              if (k & 1) w2 += k & 2 ? -q8.o : q8.o;
+              else w1 += k & 2 ? -q8.o : q8.o;
+            }
+            sum *= 0.25;
+            for (let k = 0; k < 8; k++) {
+              const q8 = D8[k],
+                v = (q8.o - sum) * RT[k] + (k & 1 ? p2 : p1) * 0.5;
+              q8.z += (v - q8.z) * 0.62;
+              q8.b[q8.i] = q8.z + 1e-20;
+              if (++q8.i >= q8.b.length) q8.i = 0;
+            }
+            x += w1 * 0.52;
+            y += w2 * 0.52;
+            if (on) {
+              let v = x - f1[1],
+                a = a1 * f1[0] + a2 * v,
+                b = f1[1] + a2 * f1[0] + a3 * v;
+              f1[0] = 2 * a - f1[0];
+              f1[1] = 2 * b - f1[1];
+              x = b;
+              v = y - f2[1];
+              a = a1 * f2[0] + a2 * v;
+              b = f2[1] + a2 * f2[0] + a3 * v;
+              f2[0] = 2 * a - f2[0];
+              f2[1] = 2 * b - f2[1];
+              y = b;
+            }
+            const dk = duck[i],
+              bb = bs[i] * (1 - (1 - dk) * 0.85);
+            x = (x * dk + bb + dl[i] * 1.12) * V;
+            y = (y * dk + bb + dr[i] * 1.12) * V;
+            /* a bit more air on top */ ar1 += (x - ar1) * AC;
+            ar2 += (y - ar2) * AC;
+            x += (x - ar1) * 0.75;
+            y += (y - ar2) * 0.75;
+            hp1 += (x - hp1) * 0.0022;
+            hp2 += (y - hp2) * 0.0022;
+            x -= hp1;
+            y -= hp2;
+            L[i] = x > 1.2 || x < -1.2 ? Math.sign(x) * (1.2 + Math.tanh(abs(x) - 1.2)) : x;
+            R[i] = y > 1.2 || y < -1.2 ? Math.sign(y) * (1.2 + Math.tanh(abs(y) - 1.2)) : y;
+          }
+        }
+        // never too loud: look 64 samples ahead and turn down in time
+        const oL = new F32(n),
+          oR = new F32(n),
+          src = (X, H, i) => (i < LAT ? H[i] : X[i - LAT]);
+        for (let i = 0; i < n;) {
+          const z = min(n, i + B);
+          let pk = 0.0001;
+          for (let j = i; j < min(n, z + B); j++) {
+            const a = abs(L[j]),
+              b = abs(R[j]);
+            if (a > pk) pk = a;
+            if (b > pk) pk = b;
+          }
+          for (let j = i; j < z; j++) {
+            const a = abs(src(L, HL, j)),
+              b = abs(src(R, HR, j));
+            if (a > pk) pk = a;
+            if (b > pk) pk = b;
+          }
+          const w = min(1, 0.93 / pk),
+            g = w < lg ? w : min(w, lg + (1 - lg) * 0.012 + 0.0004),
+            st = (g - lg) / (z - i);
+          let k = lg;
+          for (; i < z; i++) {
+            k += st;
+            oL[i] = clamp(src(L, HL, i) * k, -0.97, 0.97);
+            oR[i] = clamp(src(R, HR, i) * k, -0.97, 0.97);
+          }
+          lg = g;
+        }
+        if (n >= LAT) {
+          HL.set(L.subarray(n - LAT));
+          HR.set(R.subarray(n - LAT));
+        }
+        if (loop) outs.push([oL, oR]);
+        else part(oL, oR, done / sr, done + n >= TOT);
+        done += n;
+        for (const x of [dl, dr, ml, mr, bs, rl, rr, el]) {
+          x.copyWithin(0, CH);
+          x.fill(0, TL);
+        }
+        duck.copyWithin(0, CH);
+        duck.fill(1, TL);
+        if (nap) await nap();
+        if (stop && stop()) return;
+      }
+      if (loop) {
+        const h = Math.round((W / 2) * u * sr),
+          l = new F32(h),
+          r = new F32(h);
+        let o = 0;
+        for (const [a, b] of outs) {
+          for (let i = 0; i < a.length; i++) {
+            const j = o + i - h;
+            if (j >= 0 && j < h) {
+              l[j] = a[i];
+              r[j] = b[i];
+            }
+          }
+          o += a.length;
+        }
+        const m = Math.min(256, h);
+        part(l, r, 0, true);
+      }
+    }
+    return { render };
+  }
+  /* ---------- built-in tunes as recordings: the band plays them in a background thread, and here they are put on the clock ----------
+   A tune comes in pieces of one bar. The first one takes a fraction of a second, the rest arrives while you already play */
+  const band = (() => {
+    let W = null,
+      B1 = null,
+      n = 0;
+    const want = new Map(),
+      kept = new Map(); // kept: the last two tunes, so that Play goes on with what was heard in the menu
+    const glue = () => {
+      let b = null,
+        sr = 0,
+        chain = Promise.resolve();
+      const off = new Set(),
+        ch = new MessageChannel();
+      let go = null;
+      ch.port1.onmessage = () => go && go();
+      const nap = () =>
+        new Promise((r) => {
+          go = r;
+          ch.port2.postMessage(0);
+        });
+      onmessage = (e) => {
+        const q = e.data;
+        if (q.off) {
+          off.add(q.off);
+          return;
+        }
+        chain = chain
+          .then(async () => {
+            if (off.has(q.id)) return;
+            if (sr !== q.sr) {
+              sr = q.sr;
+              b = BAND(sr);
+            }
+            await b.render(
+              q,
+              (l, r, at, end) => postMessage({ id: q.id, l, r, at, end }, [l.buffer, r.buffer]),
+              () => off.has(q.id),
+              nap,
+            );
+          })
+          .catch((x) => postMessage({ id: q.id, bad: String(x) }));
+      };
+    };
+    const got = (q) => {
+      const k = want.get(q.id);
+      if (!k) return;
+      if (q.bad) {
+        want.delete(q.id);
+        k.bad = 1;
+        k.ok();
+        return;
+      }
+      const a = ac.createBuffer(2, q.l.length, k.sr);
+      a.copyToChannel(q.l, 0);
+      a.copyToChannel(q.r, 1);
+      k.parts.push({ a, at: q.at });
+      if (q.end) {
+        k.done = 1;
+        want.delete(q.id);
+        k.all();
+      }
+      k.ok();
+    };
+    const here = async (q, k) => {
+      B1 = B1?.sr === q.sr ? B1 : { sr: q.sr, b: BAND(q.sr) };
+      await B1.b.render(
+        q,
+        (l, r, at, end) => got({ id: q.id, l, r, at, end }),
+        () => k.off,
+        () => new Promise((r) => setTimeout(r)),
+      );
+    }; // no worker in this browser: make it on the page, in small bites
+    const boot = () => {
+      if (W !== null) return;
+      try {
+        W = new Worker(
+          URL.createObjectURL(new Blob([BAND.toString() + '\n(' + glue.toString() + ')()'], { type: 'text/javascript' })),
+        );
+        W.onmessage = (e) => got(e.data);
+        W.onerror = (e) => {
+          e.preventDefault?.();
+          W = false;
+          for (const [, k] of want) {
+            k.parts = [];
+            here(k.q, k);
+          }
+        };
+      } catch {
+        W = false;
+      }
+    };
+    const drop = (k) => {
+      k.off = 1;
+      if (k.done) return;
+      want.delete(k.id);
+      if (W) W.postMessage({ off: k.id });
+    };
+    /* asks for a tune at a speed. The same one again costs nothing */
+    const name = (m, spb, loop) => [m.id, spb.toFixed(6), loop ? 1 : 0].join('|'),
+      f = (m, spb, loop) => {
+        const key = name(m, spb, loop);
+        let k = kept.get(key);
+        if (k && !k.bad) {
+          kept.delete(key);
+          kept.set(key, k);
+          return k;
+        }
+        boot();
+        k = { id: ++n, parts: [], sr: ac.sampleRate, spb };
+        k.first = new Promise((r) => (k.ok = r));
+        k.full = new Promise((r) => (k.all = r));
+        for (const [o, x] of kept)
+          if (!x.done || kept.size > 1) {
+            kept.delete(o);
+            drop(x);
+          }
+        kept.set(key, k);
+        want.set(k.id, k);
+        k.q = {
+          id: k.id,
+          sr: k.sr,
+          spb,
+          sw: m.sw,
+          ...m.bk,
+          ...(loop ? { ev: m.pr, steps: 64, loop: 1, sweep: 0 } : { ev: m.ev, xt: m.xt, loop: 0 }),
+        };
+        if (W) W.postMessage(k.q);
+        else here(k.q, k);
+        return k;
+      };
+    f.has = (m, spb) => !!kept.get(name(m, spb))?.done;
+    return f;
+  })();
+  /* called all the time while a run is on: whatever is ready and due soon goes to the loudspeaker */
+  function bandPlay(r, edge) {
+    const sr = ac.sampleRate,
+      go = (a, t, lp) => {
+        const n = ac.currentTime,
+          s = ac.createBufferSource();
+        if (!lp && t + a.duration < n + 0.01) return null;
+        s.buffer = a;
+        s.loop = !!lp;
+        s.connect(r.bg);
+        s.start(max(t, n), max(0, n - t) % a.duration);
+        B.srcs.push(s);
+        s.onended = () => {
+          const i = B?.srcs.indexOf(s);
+          if (i >= 0) B.srcs.splice(i, 1);
+        };
+        return s;
+      };
+    if (!r.bg) {
+      r.bg = ac.createGain();
+      r.bg.gain.value = 0.85;
+      r.bg.connect(B.all);
+    }
+    // the four bars that go round while a move is explained
+    if (r.les && !r.lp) {
+      r.lp = band(r.mus, r.spb, 1);
+    }
+    if (r.lp?.done && !r.lps && r.les) r.lps = go(r.lp.parts[0].a, Math.round(r.t0 * sr) / sr, 1);
+    if (r.lps && !r.les && r.main < NEVER && !r.lpe) {
+      r.lpe = 1;
+      const t = max(ac.currentTime, r.t0 + (r.main - 4) * r.spb);
+      r.lps.stop(t + 0.02);
+    }
+    if (r.les && r.lps && !r.song && r.kind !== 'prac') r.bk ||= band(r.mus, r.spb); // the tune itself is made meanwhile
+    if (r.song || r.main >= NEVER) return;
+    const k = (r.bk ||= band(r.mus, r.spb));
+    if (!k.parts.length) return;
+    // in the menu a tune starts when it is there, so you always hear it from where it should begin
+    if (!r.bi && r.kind === 'prev' && !r.title && !r.shown) {
+      r.shown = 1;
+      const late = ac.currentTime + 0.03 - (r.t0 + r.from0 * r.spb);
+      if (late > 0.05 && late < 6) {
+        r.t0 += late;
+        coff = null;
+      }
+    }
+    const L = (r.mus.ev.length * r.spb) / 4,
+      base = Math.round((r.t0 + r.main * r.spb) * sr) / sr;
+    r.bi ||= 0;
+    for (;;) {
+      const n = r.title ? Math.floor(r.bi / 1e4) : 0,
+        i = r.bi % 1e4,
+        p = k.parts[i];
+      if (!p) {
+        if (k.done && r.title && base + (n + 1) * L < edge + 1) {
+          r.bi = (n + 1) * 1e4;
+          continue;
+        }
+        break;
+      }
+      const t = Math.round((base + n * L + p.at) * sr) / sr;
+      if (t > edge + 0.6) break;
+      go(p.a, t);
+      r.bi++;
+    }
+  }
   /* ---------- loading songs: the page only downloads and decodes, the worker does the rest ---------- */
   /* the players and instruments are 2 MB. The first screen does not need them, so they come in after the first press, or when a song asks for them */
   const LATER = (document.currentScript?.dataset.later || '').split(' ').filter(Boolean);
@@ -2273,18 +3242,16 @@
       if (t > edge) break;
       const k = r.step - r.main * 4;
       if (t > ac.currentTime - 0.1) {
-        if (k >= 0) {
-          const q = r.g.free || r.title ? k % 512 : k;
-          if (!r.song && q < r.mus.ev.length) playStep(r.mus.ev[q], t, r.spb);
-        } else if (k >= -16) {
+        if (k < 0 && k >= -16) {
           if (r.step % 4 === 0) {
-            I.rim(t, 1.6);
+            rimS(t, 1.6);
             if (!r.demo) tone(k === -4 ? 1300 : 880, t, 0.08, 0.16, 'square');
           }
-        } else if (r.kind !== 'prev' && q >= 0) playStep(r.mus.pr[r.step % 64], t, r.spb);
+        }
       }
       r.step++;
     }
+    bandPlay(r, edge);
     if (r.song && !r.src && r.main < NEVER) {
       r.src = 1;
       const s = ac.createBufferSource(),
@@ -2640,8 +3607,7 @@
       tone(n(k + 4), t + 0.05, 0.26, 0.07 * v, 'triangle');
       hiss(t + 0.02, 0.12, 0.05 * v, 7000);
     }
-    if (h > 0.45)
-      [0, 1, 2].forEach((i) => tone(n(k + i * 2) * 4, t + 0.05 + i * 0.045, 0.13, 0.03 * v, 'sine', undefined, B.ds || out));
+    if (h > 0.45) [0, 1, 2].forEach((i) => tone(n(k + i * 2) * 4, t + 0.05 + i * 0.045, 0.13, 0.03 * v, 'sine'));
     if (h > 0.6) {
       tone(82, t, 0.24, 0.3 * v, 'sine', 38);
       hiss(t, 0.2, 0.06 * v, 1400, 'bandpass');
@@ -2760,9 +3726,8 @@
     r.dead = now();
     if (!ac) return;
     const t = ac.currentTime;
-    if (B.src) B.src.playbackRate.setTargetAtTime(0.5, t, 0.7);
+    for (const s of [B.src, ...B.srcs]) s?.playbackRate.setTargetAtTime(0.5, t, 0.7);
     B.all.gain.setTargetAtTime(0, t + 0.7, 0.5);
-    B.rs.gain.setTargetAtTime(0, t + 0.7, 0.4);
     [7, 5, 4, 2, 0].forEach((i, k) => {
       tone(hz(r.pc(5 + i)), t + 0.35 + k * 0.24, k === 4 ? 1.1 : 0.34, 0.13, 'triangle', hz(r.pc(5 + i)) * 0.985);
       tone(hz(r.pc(i)), t + 0.35 + k * 0.24, k === 4 ? 1.1 : 0.3, 0.08, 'sine');
@@ -2818,7 +3783,7 @@
       r.mile = { t: now(), n: m[0], w: m[1] };
       r.snd((t) => {
         [0, 2, 4, 5, 7, 9].forEach((i, k) => tone(hz(r.pc(5 + i)), t + k * 0.045, 0.22, 0.1, 'square'));
-        I.crash(t, 1.2);
+        hiss(t, 1.1, 0.16, 5200, 'highpass', B.d);
       });
     }
     if (SOLO) return;
@@ -7132,46 +8097,6 @@
     }
     return (OP = openSong(OPEN[i]));
   }
-  /* a small voice: a buzz through two mouth shapes. He has no words, only vowels that sound like his name */
-  I.sing = (t, m, d, [v, to, c]) => {
-    const Z = { i: [430, 2300], u: [520, 1150], o: [620, 980], a: [880, 1450], m: [330, 820], w: [480, 1000] }[v],
-      f = hz(m),
-      e = t + d + 0.2,
-      g = held(t, d, v === 'm' ? 0.34 : 0.5, 0.02, 0.08),
-      mix2 = ac.createGain();
-    mix2.connect(g);
-    send(g, 0.3, 0.14);
-    const p1 = filt('bandpass', Z[0], 3.2, mix2),
-      p2 = filt('bandpass', Z[1], 7, mix2),
-      lo = filt('lowpass', f * 1.6, 0.6, mix2),
-      os = [osc('sawtooth', f, t, e, p1, -5), osc('triangle', f, t, e, lo)];
-    os[0].connect(p2);
-    const vb = ac.createGain();
-    vb.gain.setValueAtTime(0, t);
-    vb.gain.linearRampToValueAtTime(f * 0.018, t + min(0.35, d));
-    osc('sine', 5.8, t, e, vb);
-    for (const o of os) {
-      vb.connect(o.frequency);
-      if (v === 'w') {
-        o.frequency.setValueAtTime(f, t);
-        o.frequency.exponentialRampToValueAtTime(hz(to), t + d * 0.32);
-        o.frequency.setValueAtTime(hz(to), t + d * 0.7);
-        o.frequency.exponentialRampToValueAtTime(hz(to - 4), t + d);
-      } else {
-        o.frequency.setValueAtTime(f * 0.93, t);
-        o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
-      }
-    }
-    if (v === 'w') {
-      p1.frequency.setValueAtTime(850, t);
-      p1.frequency.exponentialRampToValueAtTime(520, t + d * 0.4);
-      p2.frequency.setValueAtTime(1500, t);
-      p2.frequency.exponentialRampToValueAtTime(950, t + d * 0.4);
-    }
-    if (c === 0) hiss(t, 0.07, 0.1, 5200, 'highpass', B.m);
-    else if (c === 1) hiss(t, 0.025, 0.16, 500, 'lowpass', B.m);
-  };
-
   /* the title song is for the main menu and the settings. Who is choosing something to play hears songs, or nothing */
   const choosing = () => nav.length > 1 && ['Choose the music', 'Career', 'Practice'].includes(nav[1].t);
   const titleMusic = () => !choosing() && ac && ac.state === 'running' && opt.song !== 0;
@@ -7183,7 +8108,22 @@
     r.main = 8;
     r.spb = OP.spb;
     r.end = 8 + 128 * 60;
-    r.mus = { ev: OP.ev, pr: [], root: 53 + OP.k, pent: PENT.maj, sw: 0.3, g: 0.85 };
+    r.mus = {
+      id: 'open ' + OP.name,
+      ev: OP.ev,
+      pr: [],
+      bk: {
+        set: { soft: 'soft', ska: 'live', march: 'live' }[OP.band] || 'big',
+        duck: 0.16,
+        sweep: 0,
+        room: OP.band === 'soft' ? 2 : 1.4,
+        v: OP.v || 0.54,
+        tail: 1.8,
+      },
+      root: 53 + OP.k,
+      pent: PENT.maj,
+      sw: 0.3,
+    };
     r.notes = [];
     r.cues = [];
     r.ci = 0;
@@ -7195,11 +8135,12 @@
     for (let k = 0; k < 60; k++)
       W.forEach(([b, d], i) => r.n(8 + k * 128 + b, d[0], { c: (i + k) % 5, ...(d[1] !== undefined ? { pair: d } : {}) }));
     if (live) {
-      bus(0.75 * r.mus.g, r.spb);
+      bus(0.8);
       coff = null;
       frozen = ac.currentTime;
       r.t0 = ac.currentTime + 0.15 - 8 * r.spb;
       r.step = 32;
+      r.from0 = 8;
     } else r.t0 = now() - 8 * r.spb;
     r.born = same ? run.born : now();
     r.fresh = !same;
@@ -7931,44 +8872,16 @@
 #lab .inf{min-height:46px;padding:4px 14px;color:var(--dim)}#lab .inf b{color:var(--ink)}#lab .mk{padding-top:0;max-height:92px;overflow:auto}#lab .mk span{background:var(--btn);border-radius:8px;display:inline-flex;align-items:center}#lab .mk span button{min-height:32px;padding:4px 9px;background:none;font-weight:400}#lab textarea{position:absolute;inset:12%;width:76%;height:70%;z-index:3;font:14px/1.45 ui-monospace,monospace;padding:14px;border:3px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink)}#lab #toast{position:absolute;top:64px}
 @media(max-width:760px){#lab h2{font-size:24px}#lab .bar{padding:5px 8px;gap:5px}#lab .leg{font-size:12px}}`;
   let lab = null;
-  /* a built-in tune is played live in the game. Here it is recorded once, faster than real time, so that you can jump around in it */
-  const tuneBuf = {};
+  /* a built-in tune, all of it in one piece, so that you can jump around in it */
   async function recordTune(r) {
-    const id = [r.lv, r.spb].join();
-    if (tuneBuf[id]) return tuneBuf[id];
-    const sr = ac.sampleRate,
-      o = new OfflineAudioContext(2, Math.ceil((128 * r.spb + 1.5) * sr), sr),
-      mine = [o, null, null, null, null, null, null, null];
-    // the band plays into this recorder instead of the speakers, one beat at a time: all notes at once would be very slow
-    const inside = (f) => {
-      const was = [ac, out, fxR, fxD, dly, nbuf, B, finG];
-      [ac, out, fxR, fxD, dly, nbuf, B, finG] = mine;
-      try {
-        f();
-      } finally {
-        mine.splice(0, 8, ac, out, fxR, fxD, dly, nbuf, B, finG);
-        [ac, out, fxR, fxD, dly, nbuf, B, finG] = was;
-      }
-    };
-    const beat = (q) => {
-      for (let k = q * 4; k < q * 4 + 4; k++)
-        playStep(r.mus.ev[k] || [], 0.05 + (k / 4 + (k % 2 ? r.mus.sw / 4 : 0)) * r.spb, r.spb);
-    };
-    inside(() => {
-      wire();
-      finG.gain.value = 0.82;
-      bus(r.mus.g, r.spb);
-      beat(0);
-      beat(1);
-    });
-    for (let q = 2; q < 128; q++)
-      o.suspend((q - 1) * r.spb).then(() => {
-        inside(() => beat(q));
-        o.resume();
-      });
-    const b = await o.startRendering();
-    for (const k in tuneBuf) delete tuneBuf[k];
-    return (tuneBuf[id] = b);
+    const k = band(r.mus, r.spb);
+    await k.full;
+    const sr = k.sr,
+      o = Math.round(0.05 * sr),
+      n = k.parts.reduce((s, p) => s + p.a.length, 0),
+      b = ac.createBuffer(2, n + o, sr);
+    for (const p of k.parts) for (const c of [0, 1]) b.copyToChannel(p.a.getChannelData(c), c, o + Math.round(p.at * sr));
+    return b;
   }
   function openLab(d, i) {
     const was = nav.length ? top1() : null;
@@ -9087,7 +10000,10 @@
   const wildD = () => {
     const V = opt.vid,
       F = FREE.filter((d) => d.ok),
-      p = (V ? [INC, TUNES, NOTES] : [INC, TUNES, NOTES, F, F, F, ARCH, mine, EXTRA]).filter((l) => l.length);
+      I1 = good(INC),
+      T1 = good(TUNES),
+      N1 = good(NOTES),
+      p = (V ? [I1, T1, N1] : [I1, I1, T1, N1, F, F, ARCH, mine, EXTRA]).filter((l) => l.length);
     wildL = p.length ? any(p) : TUNES;
     return any(wildL);
   };
@@ -9473,13 +10389,13 @@
   /* the songs that come with the game. The moods are a first guess from their names and styles */
   const MOOD = {
     'Synthwave and night':
-      's-universe s-solitude s-prowler s-danced s-cyber s-drama s-retro m-midnight_drive.xm n-vaporwave.mid n-andromeda.mid n-neutron_stars.mid n-the_berggren_malde_complex.mid',
+      's-runner s-eighties s-collisions s-robotic s-daydreams s-prowler s-danced s-cyber s-drama s-retro m-midnight_drive.xm n-vaporwave.mid n-andromeda.mid n-neutron_stars.mid n-the_berggren_malde_complex.mid',
     'Dance and electronic':
-      's-breath n-gods_of_trance.mid n-rhythmove.mid m-PCM_AKKORD3.mptm m-headspin.xm m-Brute_VII_2.it m-SketchB_1.mptm',
+      's-skytrance s-discobits s-happy s-boogie s-breath n-gods_of_trance.mid n-rhythmove.mid m-PCM_AKKORD3.mptm m-headspin.xm m-Brute_VII_2.it m-SketchB_1.mptm',
     'Chiptune and games':
-      's-legends m-8bitMelody.xm m-puppylandCLEAN.it m-doggoCLEAN.it m-haydenCLEAN.it m-Menu_Song.xm m-the_fridge_is_hungry.xm m-which_brand_of_mustard_shall_i_buy.xm m-raspberry_jam.xm n-theme_song.mid',
+      's-meowsic s-misty s-hardmode s-legends m-8bitMelody.xm m-puppylandCLEAN.it m-doggoCLEAN.it m-haydenCLEAN.it m-Menu_Song.xm m-the_fridge_is_hungry.xm m-which_brand_of_mustard_shall_i_buy.xm m-raspberry_jam.xm n-theme_song.mid',
     'Adventure and battle':
-      'n-airship.mid n-battle_2.mid n-chase.mid n-pirates.mid n-town.mid n-the_journey_continues.mid n-fountain_of_the_fairies.mid n-history.mid m-Evil_boss.xm m-Wander_in_a_dungeon.xm m-CaveHubTrash2Game.mptm s-puppet',
+      's-lobsters n-airship.mid n-battle_2.mid n-chase.mid n-pirates.mid n-town.mid n-the_journey_continues.mid n-fountain_of_the_fairies.mid n-history.mid m-Evil_boss.xm m-Wander_in_a_dungeon.xm m-CaveHubTrash2Game.mptm s-puppet',
     Chill:
       'm-my_street.xm m-blue_intermission.xm m-napping_on_a_cloud.xm n-casual_afternoon.mid n-rainy_streets.mid n-chrissy.mid n-valentin.mid n-the_invisible_gardener.mid',
   };
@@ -9487,15 +10403,50 @@
     const s = new Set(MOOD[k].split(' '));
     for (const d of [...INC, ...NOTES, ...TUNES]) if (s.has(d.key)) d.c = k;
   }
+  /* every song was measured: how clear and steady is the beat, do the beats sit on the sound, are there empty stretches?
+   LOW did badly there, so those songs have a list of their own and never come up by chance. BEST did well and has some speed, in an order that alternates */
+  const LOW = new Set(
+      's-solitude s-universe s-danced s-retro s-cyber n-pirates.mid n-theme_song.mid n-ambiguity.mid n-casual_afternoon.mid n-the_invisible_gardener.mid n-rainy_streets.mid n-gods_of_trance.mid m-midnight_drive.xm m-doggoCLEAN.it m-CaveHubTrash2Game.mptm m-puppylandCLEAN.it m-Brute_VII_2.it m-The_Great_Hazelnut_Disaster.it m-ChildMaurice.mptm m-SketchB_1.mptm m-PCM_AKKORD3.mptm'.split(
+        ' ',
+      ),
+    ),
+    BESTL =
+      's-runner s-skytrance t15 s-meowsic s-drama s-discobits m-which_brand_of_mustard_shall_i_buy.xm s-lobsters t13 s-eighties n-chase.mid s-boogie s-hardmode m-headspin.xm t8 s-happy s-misty m-raspberry_jam.xm s-robotic t18 n-rhythmove.mid s-collisions m-haydenCLEAN.it s-daydreams t23 s-prowler n-battle_2.mid s-legends m-the_fridge_is_hungry.xm t7 m-Wander_in_a_dungeon.xm s-puppet'.split(
+        ' ',
+      );
+  const good = (L) => L.filter((d) => !LOW.has(d.key)),
+    bestL = () => {
+      const m = new Map([...INC, ...NOTES, ...TUNES, ...tuneL()].map((d) => [d.key, d]));
+      return BESTL.map((k) => m.get(k)).filter(Boolean);
+    };
   const defS = () => {
-    const all = [...INC, ...NOTES, ...TUNES],
+    const all = good([...INC, ...NOTES, ...TUNES]),
+      low = [...INC, ...NOTES, ...TUNES].filter((d) => LOW.has(d.key)),
+      top = bestL(),
       MO = [...Object.keys(MOOD), 'Odd ones'];
     return {
       t: 'Default songs',
       sub: SOLO ? '' : GAMES[cur].name,
-      i: 3,
+      i: 0,
       L: () => [
-        findRow('Default songs', 'By name or artist', { loc: () => [...all, ...tuneL()] }),
+        {
+          h: 'Best to play',
+          vid: 2,
+          s: top.length + ' songs with a beat you can feel',
+          info: 'Every song in the game was measured. These have the clearest, steadiest beat, and some speed.',
+          go: () =>
+            go({
+              ...songs('Best to play', 'Default songs', () => top),
+              L: () => [
+                rndIt(
+                  [...top.filter((d) => d.lv === undefined), ...top.filter((d) => d.lv !== undefined).map((d) => d.lv)],
+                  'Any of these ' + top.length,
+                ),
+                ...songRows(top, 'Best to play'),
+              ],
+            }),
+        },
+        findRow('Default songs', 'By name or artist', { loc: () => [...all, ...low, ...tuneL()] }),
         rndIt([...all, ...GAMES[cur].lv.keys()], 'Any of the ' + (all.length + GAMES[cur].lv.length)),
         LAB_('By mood'),
         ...catRows(all, (d) => d.c || 'Odd ones', 'Default songs', MO),
@@ -9505,25 +10456,25 @@
               {
                 h: 'Recorded songs',
                 vid: 2,
-                s: INC.length + ' songs, synthwave and beats',
+                s: good(INC).length + ' songs, synthwave and beats',
                 info: 'Ordinary recordings. The game finds the beat by listening.',
-                go: () => go(songs('Recorded songs', 'Default songs', () => INC)),
+                go: () => go(songs('Recorded songs', 'Default songs', () => good(INC))),
               },
             ]
           : []),
         {
           h: 'MIDI songs',
           vid: 2,
-          s: NOTES.length + " songs, played by the page's own band",
+          s: good(NOTES).length + " songs, played by the page's own band",
           info: 'The file holds the notes, and the game plays them on sampled instruments. Everything you press is checked against those notes.',
-          go: () => go(songs('MIDI songs', 'Default songs', () => NOTES)),
+          go: () => go(songs('MIDI songs', 'Default songs', () => good(NOTES))),
         },
         {
           h: 'Tracker songs',
           vid: 2,
-          s: TUNES.length + ' songs, like on the Amiga',
+          s: good(TUNES).length + ' songs, like on the Amiga',
           info: 'The file holds the notes and the instruments. Everything you press is checked against those notes.',
-          go: () => go(songs('Tracker songs', 'Default songs', () => TUNES)),
+          go: () => go(songs('Tracker songs', 'Default songs', () => good(TUNES))),
         },
         ...(SOLO
           ? [
@@ -9532,10 +10483,18 @@
                 vid: 2,
                 s: GAMES[cur].lv.length + ' tunes, played by the page itself',
                 go: () => go(levelsS()),
-                info: 'No download at all: the page plays these note by note.',
+                info: 'No download at all: the page has a band of its own that plays these.',
               },
             ]
           : []),
+        LAB_('Less steady'),
+        {
+          h: 'Slower and odd ones',
+          vid: 2,
+          s: low.length + ' songs, never picked by chance',
+          info: 'Songs with a vague beat, long quiet parts or a loose tempo. Nice to hear, harder to play.',
+          go: () => go(songs('Slower and odd ones', 'Default songs', () => low)),
+        },
       ],
     };
   };
@@ -10032,7 +10991,7 @@
             : x.v
           : x.d
             ? score(GAMES[cur], x.d.key, curDf())
-            : x.go && !x.act
+            : x.go && !x.act && !nt
               ? '▶'
               : '';
       r.style.fontSize = x.v === '☑' || x.v === '☐' ? '30px' : '';
@@ -11311,7 +12270,7 @@
     const o = run,
       n = newRun(g, lv ?? songLv(g), curDf(), ok ? 'prev' : 'demo', ok && t ? t : undefined, cr);
     n.mh = 0.22;
-    if (ac && ok) bus(n.song ? 0.75 : 0.75 * n.mus.g, n.spb);
+    if (ac && ok) bus(0.75);
     run = n;
     if (ok) {
       coff = null;
@@ -11321,7 +12280,7 @@
         o?.kind === 'prev' && !o.title && (t ? o.song && (o.song.src0 || o.song) === T0 : !o.song && o.lv === run.lv)
           ? beat(o)
           : 0;
-      if (w0 > from - 32) from = Math.ceil(w0);
+      if (w0 > from - 32 && (t || band.has(n.mus, n.spb))) from = Math.ceil(w0);
       if (t) slowUp(t.src0 ? t : null);
       run.t0 = ac.currentTime + 0.12 - tOf(run, from);
       if (t && E && !w0 && !t.src0) {
@@ -11329,6 +12288,7 @@
         from = max(0, Math.ceil(bOf(run, ac.currentTime + 0.05 - run.t0) * 4) / 4);
       }
       run.step = from * 4;
+      run.from0 = from;
       run.notes = run.notes.filter((n) => n.b >= from);
       run.ci = run.cues.length;
     }
@@ -11372,7 +12332,14 @@
     accent();
     clearTimeout(later);
     const r = newRun(GAMES[cur], lv, kind === 'prac' ? opt.diff % 4 : curDf(), kind, song, car1);
-    bus(song ? 1 : r.mus.g, r.spb);
+    if (!song) {
+      const j = job,
+        o = run;
+      r.les ? (r.lp = band(r.mus, r.spb, 1)) : (r.bk = band(r.mus, r.spb));
+      await Promise.race([(r.lp || r.bk).first, new Promise((q) => setTimeout(q, 4000))]);
+      if (j !== job || (run !== o && mode === 'play')) return;
+    }
+    bus(1);
     r.t0 = ac.currentTime + 0.3;
     frozen = ac.currentTime;
     coff = null;
@@ -12240,6 +13207,25 @@
     },
     { capture: true, passive: true },
   );
+  // while you play, a tap next to it is a step, also when the phone thinks it was for the button
+  $('fs').addEventListener('pointerdown', (e) => {
+    const q = $('fs').getBoundingClientRect();
+    if (
+      mode === 'play' &&
+      e.pointerType === 'touch' &&
+      (e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom)
+    )
+      cv.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          pointerId: e.pointerId,
+          pointerType: 'touch',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+  });
   $('fs').onclick = (e) => {
     $('fs').blur();
     const q = $('fs').getBoundingClientRect();
