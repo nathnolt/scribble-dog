@@ -4577,7 +4577,18 @@
       H = Q * 13,
       bp = (1 - (((b % 1) + 1) % 1)) ** 2;
     s.rip = (s.rip || []).filter((q) => tn - q.t < 1.5);
+    const rwT = (s.rwT ||= new Float32Array(1600));
+    rwT.fill(9e9);
     const rw = (x) => {
+        if (!s.rip.length) return 0;
+        const i = (x + 2400) / 5,
+          j = Math.floor(i);
+        if (j < 0 || j > 1597) return rw1(x);
+        if (rwT[j] > 1e9) rwT[j] = rw1(j * 5 - 2400);
+        if (rwT[j + 1] > 1e9) rwT[j + 1] = rw1(j * 5 - 2395);
+        return rwT[j] + (rwT[j + 1] - rwT[j]) * (i - j);
+      },
+      rw1 = (x) => {
         let v = 0;
         for (const q of s.rip) {
           const u = tn - q.t,
@@ -4596,15 +4607,17 @@
       cm * (rw(x) * (18 + 44 * wv) + wv * 27 * sin(x * 0.0095 + (Q * PI) / 2) + wv * wv * 13 * sin(x * 0.024 - b * PI));
     const line = (y, A, w, c, D = DEEP.paper) => {
       const e = spread(D);
-      C.beginPath();
+      if (w) C.beginPath();
       for (let x = X0 - 20 - e, on = 0; x <= X1 + 40 + e; x += 32) {
         const p = point3(x, y + wav(x, y, A) + rw(x) * (7 + 30 * wv) * cm, D);
         on ? C.lineTo(...p) : C.moveTo(...p);
         on = 1;
       }
-      C.lineWidth = w;
-      C.strokeStyle = c;
-      C.stroke();
+      if (w) {
+        C.lineWidth = w;
+        C.strokeStyle = c;
+        C.stroke();
+      }
     };
     C.lineCap = C.lineJoin = 'round';
     C.fillStyle = tr > 0.03 ? hue(H, 95, 99 - 13 * tr) : PAPER;
@@ -4643,15 +4656,15 @@
       });
     const ey = view.on ? (Y1 - Y0) * 0.3 : 0,
       hid = view.on ? (X1 - X0) * 0.1 : 0;
-    for (let y = Math.floor((Y0 - ey) / 42) * 42 + 8; y < Y1 + 30 + ey; y += 42)
-      line(
-        y,
-        34 * wv * cm,
-        2 + 2 * wv + 3 * tr,
-        tr < 0.02
-          ? blend('#bcd7f2', '#93bdec', wv * 1.5)
-          : hue(mix(212, y * 0.9 + H * 3, clamp(tr * 3)), 70 + 25 * tr, 80 - 10 * tr),
-      );
+    if (tr < 0.02) {
+      C.beginPath();
+      for (let y = Math.floor((Y0 - ey) / 42) * 42 + 8; y < Y1 + 30 + ey; y += 42) line(y, 34 * wv * cm, 0);
+      C.lineWidth = 2 + 2 * wv + 3 * tr;
+      C.strokeStyle = blend('#bcd7f2', '#93bdec', wv * 1.5);
+      C.stroke();
+    } else
+      for (let y = Math.floor((Y0 - ey) / 42) * 42 + 8; y < Y1 + 30 + ey; y += 42)
+        line(y, 34 * wv * cm, 2 + 2 * wv + 3 * tr, hue(mix(212, y * 0.9 + H * 3, clamp(tr * 3)), 70 + 25 * tr, 80 - 10 * tr));
     if (tr > 0.08) {
       const al = clamp((tr - 0.08) * 2.5);
       for (let i = 0; i < 7; i++) {
@@ -4761,7 +4774,7 @@
     // far doodles
     SC = 17 * wv * cm;
     const far3 = [],
-      put3 = (D, x, y, f) => far3.push([D, x, y, f]); // everything with its distance; the furthest is drawn first
+      put3 = (D, x, y, f, shape) => far3.push([D, x, y, f, shape]); // everything with its distance; the furthest is drawn first
     C.save();
     const dp = min(84, 95 * wv) * (view.on ? clamp(1 + v3.sd * 14) : 1); // when the road waves, the scenery goes on behind it, so that nothing floats
     {
@@ -4802,10 +4815,30 @@
       }
     }
     rep3(-1700, Q * 22, 420, (x, q, n) =>
-      put3(-1150 - q * 45, x + 150, GY, () =>
-        k(
+      put3(
+        -1150 - q * 45,
+        x + 150,
+        GY,
+        () =>
+          k(
+            [
+              [x - dp * 0.55, GY + dp],
+              [x, GY],
+              [x + 50, GY - 90],
+              [x + 90, GY - 150 - q * 5 - up],
+              [x + 130, GY - 110],
+              [x + 190, GY - 190 - q * 4 - up * 1.6],
+              [x + 245, GY - 95],
+              [x + 300, GY],
+              [x + 300 + dp * 0.58, GY + dp],
+            ],
+            3,
+            '#8fa6d8',
+            far('#cfe9c9', n * 67),
+          ),
+        () => {
+          C.beginPath();
           [
-            [x - dp * 0.55, GY + dp],
             [x, GY],
             [x + 50, GY - 90],
             [x + 90, GY - 150 - q * 5 - up],
@@ -4813,72 +4846,63 @@
             [x + 190, GY - 190 - q * 4 - up * 1.6],
             [x + 245, GY - 95],
             [x + 300, GY],
-            [x + 300 + dp * 0.58, GY + dp],
-          ],
-          3,
-          '#8fa6d8',
-          far('#cfe9c9', n * 67),
-        ),
+          ].forEach((p, i) => (i ? C.lineTo(...p) : C.moveTo(...p)));
+          C.closePath();
+        },
       ),
     );
+    /* the sun feels with you. A miss makes him sad, a row of good steps makes him laugh, and a long row earns him sunglasses. In the menus he just smiles */
+    const sn3 = (s.sun ||= { sad: 0, joy: 0, off: 0 }),
+      live3 = !r.demo && !r.title,
+      go3 = (k, to, v) => (sn3[k] += (to - sn3[k]) * v),
+      run3 = live3 ? r.streak || 0 : 0,
+      bad3 = live3 ? tn - (s.bad ?? -9) : 9;
+    if (run3 >= 16 && !sn3.on && !r.dead) {
+      sn3.on = 1;
+      sn3.t = tn;
+    } else if (sn3.on && ((run3 < 1 && live3) || !live3 || r.dead)) {
+      sn3.on = 0;
+      sn3.off = tn;
+    }
+    go3('sad', live3 && (r.dead || bad3 < 1.4 || (r.dmg || 0) > 1) ? 1 : 0, bad3 < 1.4 ? 0.3 : 0.08);
+    go3('joy', clamp((run3 - 5) / 6), 0.08);
     const sx = 1010;
-    put3(DEEP.sun, sx, 120, () => {
-      ring(sx, 120, 46 + 10 * bp * wv, far('#ffd84a', 50, 66));
-      for (let i = 0; i < 10; i++) {
-        const a = i * 0.628 + Q * (0.1 + 0.5 * tr),
-          z = 1 + 0.4 * wv * bp;
-        k(
-          [
-            [sx + cos(a) * 62, 120 + sin(a) * 62],
-            [sx + cos(a) * 84 * z, 120 + sin(a) * 84 * z],
-          ],
-          5,
-          '#ffb52e',
-        );
-      }
-      if (tr > 0.35)
-        k(
-          Array.from({ length: 26 }, (_, i) => {
-            const a = i * 0.5 + b * 1.6;
-            return [sx + cos(a) * i * 1.7, 120 + sin(a) * i * 1.7];
-          }),
-          4,
-          '#e0503c',
-        );
-      else {
-        el(sx - 15, 114, 4, 5.5, PEN);
-        el(sx + 15, 114, 4, 5.5, PEN);
-        S(
-          [
-            [sx - 13, 128],
-            [sx, 138 + 4 * bp],
-            [sx + 13, 128],
-          ],
-          4,
-          PEN,
-          0,
-          1,
-        );
-      }
-    });
     rep3(-1370, Q * 50, 560, (x, q, n) => {
       const y = 110 + q * 7;
-      put3(-650 - ((q * 5) % 13) * 60, x + 70, y, () =>
-        S(
-          [
-            [x - 4, y + 4],
-            [x + 10, y - 28],
-            [x + 42, y - 30],
-            [x + 66, y - 54],
-            [x + 100, y - 32],
-            [x + 134, y - 26],
-            [x + 148, y + 4],
-            [x + 70, y + 10],
-          ],
-          4,
-          '#8fa6d8',
-          far('#e6f3ff', n * 90, 86),
-        ),
+      put3(
+        -650 - ((q * 5) % 13) * 60,
+        x + 70,
+        y,
+        () =>
+          S(
+            [
+              [x - 4, y + 4],
+              [x + 10, y - 28],
+              [x + 42, y - 30],
+              [x + 66, y - 54],
+              [x + 100, y - 32],
+              [x + 134, y - 26],
+              [x + 148, y + 4],
+              [x + 70, y + 10],
+            ],
+            4,
+            '#8fa6d8',
+            far('#e6f3ff', n * 90, 86),
+          ),
+        () =>
+          S(
+            [
+              [x - 4, y + 4],
+              [x + 10, y - 28],
+              [x + 42, y - 30],
+              [x + 66, y - 54],
+              [x + 100, y - 32],
+              [x + 134, y - 26],
+              [x + 148, y + 4],
+              [x + 70, y + 10],
+            ],
+            0,
+          ),
       );
     });
     rep3(-560, Q * 130, 330, (x, q, n) =>
@@ -4933,6 +4957,137 @@
     SC = 0;
     C.fillStyle = `rgba(253,253,249,${0.55 - 0.17 * tr})`;
     C.fillRect(X0, Y0, X1 - X0, Y1 - Y0); // fade the scenery so the things on the way stand out
+    {
+      // the sun, in black and yellow. He is drawn after the pale haze, so that his colours are clear. What hangs or stands in front of him is cut out of him
+      const o = point3(sx, 120, DEEP.sun);
+      C.save();
+      for (const q of far3)
+        if (q[4] && abs(point3(q[1], q[2], q[0])[0] - o[0]) < 330) {
+          stand(q[1], q[2], q[0], q[4]);
+          C.rect(X0 - 900, Y0 - 900, X1 - X0 + 1800, Y1 - Y0 + 1800);
+          C.clip('evenodd');
+        }
+      stand(sx, 120, DEEP.sun, () => {
+        C.save();
+        C.translate(sx, 120);
+        const m = sn3,
+          ink = '#0b0b0e',
+          yel = blend('#ffd84a', '#ffe998', m.sad),
+          L3 = (p, w = 4) => {
+            C.beginPath();
+            p.length === 3
+              ? (C.moveTo(...p[0]), C.quadraticCurveTo(...p[1], ...p[2]))
+              : p.forEach((q, i) => (i ? C.lineTo(...q) : C.moveTo(...q)));
+            C.lineWidth = w;
+            C.strokeStyle = ink;
+            C.stroke();
+          },
+          sd = m.sad,
+          jo = m.joy * (1 - m.sad);
+        for (let i = 0; i < 10; i++) {
+          const a = i * 0.628 + Q * (0.1 + 0.5 * tr),
+            z = 1 - 0.13 * m.sad;
+          C.beginPath();
+          C.moveTo(cos(a) * 62, sin(a) * 62);
+          C.lineTo(cos(a) * 84 * z, sin(a) * 84 * z);
+          C.lineWidth = 6;
+          C.strokeStyle = yel;
+          C.stroke();
+        }
+        C.beginPath();
+        C.arc(0, 0, 48, 0, 7);
+        C.fillStyle = yel;
+        C.fill();
+        C.lineWidth = 5;
+        C.strokeStyle = ink;
+        C.stroke();
+        if (m.on === 1 && tn - m.t > 0.3);
+        else
+          for (const e of [-1, 1]) {
+            // eyes: dots, or laughing
+            if (jo > 0.55)
+              L3([
+                [e * 15 - 7, -3],
+                [e * 15, -15],
+                [e * 15 + 7, -3],
+              ]);
+            else if (r.dead)
+              L3([
+                [e * 15 - 6, -5],
+                [e * 15, -2],
+                [e * 15 + 6, -5],
+              ]);
+            else el(e * 15 - 1.5, -6 + 2 * sd, 4, 5.5, ink);
+          }
+        if (jo > 0.4 || m.on) {
+          const w = 18,
+            h = 16;
+          C.beginPath();
+          C.moveTo(-w, 9);
+          C.quadraticCurveTo(0, 9 + h * 2, w, 9);
+          C.closePath();
+          C.lineWidth = 4;
+          C.lineJoin = 'round';
+          C.strokeStyle = ink;
+          C.stroke();
+        } else if (sd > 0.5 && live3 && (r.dead || (r.dmg || 0) >= 4 || r.life < 0.15)) {
+          C.beginPath();
+          C.moveTo(-17, 25);
+          C.quadraticCurveTo(0, -7, 17, 25);
+          C.closePath();
+          C.lineWidth = 4;
+          C.lineJoin = 'round';
+          C.strokeStyle = ink;
+          C.stroke();
+        } // really bad: D:
+        else
+          L3([
+            [-13, mix(10, 20, sd)],
+            [0, mix(21, 8, sd)],
+            [13, mix(10, 20, sd)],
+          ]);
+        // the sunglasses slide onto his nose, and off again when something goes wrong
+        const on = m.on,
+          q = on ? tn - m.t : tn - m.off;
+        if (on || (m.off && q < 0.8)) {
+          C.save();
+          if (on) {
+            const u = clamp(q / 0.42),
+              e = 1 - (1 - u) ** 3;
+            C.translate(0, -60 * (1 - e));
+            C.globalAlpha = clamp(u * 3);
+          } else {
+            C.translate(0, -75 * q);
+            C.globalAlpha = clamp(1 - q * 3);
+          }
+          C.fillStyle = '#0b0b0e';
+          C.strokeStyle = '#0b0b0e';
+          C.lineJoin = 'round';
+          C.lineWidth = 4;
+          C.beginPath();
+          C.moveTo(-43, -15);
+          C.lineTo(43, -15);
+          C.stroke();
+          for (const e of [-1, 1]) {
+            C.beginPath();
+            [
+              [3, -16],
+              [36, -16],
+              [34, -2],
+              [27, 5],
+              [12, 5],
+              [5, -3],
+            ].forEach(([x, y], i) => (i ? C.lineTo(e * x, y) : C.moveTo(e * x, y)));
+            C.closePath();
+            C.fill();
+            C.stroke();
+          }
+          C.restore();
+        }
+        C.restore();
+      });
+      C.restore();
+    }
     if (tr > 0.06)
       for (let i = 0; i < 5; i++) {
         C.globalAlpha = clamp((tr - 0.06) * 2);
@@ -5036,17 +5191,15 @@
           5,
           hue(H * 5 + i * 60, 95, 68, 0.7),
         );
-    rep(b * V, 48, (x, q) => {
+    C.beginPath();
+    rep(b * V, 48, (x) => {
       const o = gy(x);
-      k(
-        [
-          [x, GY + 14 + o],
-          [x - 10, GY + 30 + o],
-        ],
-        3,
-        '#9db0dc',
-      );
+      C.moveTo(x + J(x, 1.4), GY + 14 + o);
+      C.lineTo(x - 10 + J(x + 9, 1.4), GY + 30 + o);
     });
+    C.lineWidth = 3;
+    C.strokeStyle = '#9db0dc';
+    C.stroke();
     for (const h of bumps) {
       C.beginPath();
       h.q.forEach((p, i) => (i ? C.lineTo(...p) : C.moveTo(...p)));
@@ -8104,6 +8257,55 @@
       C.lineCap = C.lineJoin = 'round';
     }
   }; // called when the scenery is done and the walk begins
+
+  /* how sharp the picture is. When frames keep coming late, the lines get a bit softer, but only if that really helps: a phone that saves its battery
+   shows 30 pictures a second whatever we do, and then it stays sharp. As soon as there is time again, it becomes sharp again */
+  const SH = { v: [], t: 0, good: 0, wait: 0, was: 0, up: 0, back: 20, no: 60 };
+  function sharp() {
+    const t = now(),
+      d = t - SH.t;
+    SH.t = t;
+    if (d > 0.2) {
+      SH.v = [];
+      return;
+    }
+    SH.v.push(d);
+    if (SH.v.length < 75) return;
+    const m = SH.v.sort((a, b) => a - b)[45];
+    SH.v = [];
+    if (SH.was) {
+      const w = SH.was;
+      SH.was = 0;
+      if (m > w * 0.88) {
+        sheet.q = SH.q0;
+        SH.wait = t + SH.no;
+        SH.no = min(900, SH.no * 3);
+        return;
+      }
+    } // softer lines did not help
+    if (SH.up) {
+      SH.up = 0;
+      if (m > 0.023) {
+        sheet.q = SH.q0;
+        SH.wait = t + SH.back;
+        SH.back = min(240, SH.back * 2);
+        return;
+      }
+    }
+    if (m > 0.023) {
+      SH.good = 0;
+      if (sheet.q > 0.6 && t > SH.wait) {
+        SH.was = m;
+        SH.q0 = sheet.q;
+        sheet.q = max(0.58, sheet.q - 0.24);
+      }
+    } else if (sheet.q < 1 && ++SH.good > 3 && t > SH.wait) {
+      SH.good = 0;
+      SH.up = 1;
+      SH.q0 = sheet.q;
+      sheet.q = min(1, sheet.q + 0.24);
+    }
+  }
   /* ---------- the title screen: the dog sings his own little song, and the letters hop to it ----------
    There are five openings, each with a song of its own and its own way for the letters to arrive. Chance decides which one comes.
    Every song has 32 bars that go round: he sings / he goes for a walk / he hums / he sings again with everybody */
@@ -13508,7 +13710,8 @@
   });
 
   /* ---------- frame ---------- */
-  let fbk = null;
+  let fbk = null,
+    fbn = 0;
   const fbc = document.createElement('canvas'),
     fbx = fbc.getContext('2d'); // last picture, for the feedback trails
   const fit = (c, w, h) => {
@@ -13549,16 +13752,7 @@
       cam.z = 1;
       cam.p = -99;
     }
-    if (on) {
-      const t = now(),
-        d = t - (sheet.t || t);
-      sheet.t = t;
-      if (d < 0.2) sheet.ms = (sheet.ms || 0.016) * 0.96 + d * 0.04;
-      if (sheet.ms > 0.026 && sheet.q > 0.5 && t > (sheet.w8 || 0)) {
-        sheet.q = max(0.5, sheet.q - 0.17);
-        sheet.w8 = t + 1.2;
-      }
-    } // a slow computer gets softer lines instead of a jerky walk
+    if (on) sharp();
     if (mode === 'wiz') drawWiz();
     else if (mode === 'cal') drawCal();
     else if (mode === 'tap') drawTap();
@@ -13585,19 +13779,19 @@
           // the scenery fills the picture, and the walk is on a larger sheet that tilts, so that no edge shows
           const [ml, mr, mv] = opt.cam > 1 ? [0.2, 0.72, 0.44] : [0.1, 0.32, 0.2],
             W = w * (1 + ml + mr),
-            HH = h * (1 + 2 * mv),
-            d2 = min(dp, Math.sqrt(2.6e6 / (W * HH))) * sheet.q,
+            HH = min(h * (1 + 2 * mv), (770 - Y0) * s + mv * h),
+            d2 = min(dp, Math.sqrt(6e6 / (W * HH))) * sheet.q,
             ox = (DOGX + 60 - X0) * s,
             oy = (440 - Y0) * s,
             P = max(w * 1.35, h * 1.7),
-            d1 = min(dp, Math.sqrt(1.7e6 / (w * h))) * sheet.q,
+            d1 = min(dp, Math.sqrt(4.2e6 / (w * h))) * sheet.q,
             K = [X0, X1, Y0, Y1];
           fit(sheet.b, w * d1, h * d1);
           sheet.cb.setTransform(s * d1, 0, 0, s * d1, -X0 * s * d1, -Y0 * s * d1);
           X0 -= (ml * w) / s;
           X1 += (mr * w) / s;
           Y0 -= (mv * h) / s;
-          Y1 += (mv * h) / s;
+          Y1 = Y0 + HH / s;
           for (const c of [sheet.f]) {
             fit(c, W * d2, HH * d2);
             const x = c.getContext('2d');
@@ -13637,9 +13831,13 @@
         if (r.title) titleWords(r, q);
         if (!on) C0.restore();
       }
-      if ((r.s.trip || 0) > 0.45) {
+      if ((r.s.trip || 0) > 0.45 && (fbn ^= 1) && fbk);
+      else if ((r.s.trip || 0) > 0.45) {
         const a = on ? sheet.b : cv;
-        fit(fbc, min(960, a.width), (min(960, a.width) * a.height) / a.width);
+        {
+          const z = min(1, Math.sqrt(1.6e5 / (a.width * a.height)));
+          fit(fbc, a.width * z, a.height * z);
+        }
         fbx.drawImage(a, 0, 0, fbc.width, fbc.height);
         if (on) {
           const [a0, a1, b0, b1] = sheet.K,
