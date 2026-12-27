@@ -4763,8 +4763,9 @@
     const far3 = [],
       put3 = (D, x, y, f) => far3.push([D, x, y, f]); // everything with its distance; the furthest is drawn first
     C.save();
-    if (view.on) {
-      // what is far away disappears behind the road when the camera is low. When it is high, the ground between the road and the mountains shows
+    const dp = min(84, 95 * wv) * (view.on ? clamp(1 + v3.sd * 14) : 1); // when the road waves, the scenery goes on behind it, so that nothing floats
+    {
+      // what is far away disappears behind the road. When the camera is high, the ground between the road and the mountains shows
       C.beginPath();
       C.moveTo(X1 + 900, Y0 - 900);
       C.lineTo(X0 - 900, Y0 - 900);
@@ -4777,7 +4778,7 @@
       C.lineTo(X1 + 900, Y1);
       C.closePath();
       C.clip();
-      if (v3.sd < -0.004) {
+      if (view.on && v3.sd < -0.004) {
         const F = (D) => {
             const e = spread(D) + 300;
             return [point3(X0 - e, GY, D), point3(X1 + e, GY, D)];
@@ -4804,6 +4805,7 @@
       put3(-1150 - q * 45, x + 150, GY, () =>
         k(
           [
+            [x - dp * 0.55, GY + dp],
             [x, GY],
             [x + 50, GY - 90],
             [x + 90, GY - 150 - q * 5 - up],
@@ -4811,6 +4813,7 @@
             [x + 190, GY - 190 - q * 4 - up * 1.6],
             [x + 245, GY - 95],
             [x + 300, GY],
+            [x + 300 + dp * 0.58, GY + dp],
           ],
           3,
           '#8fa6d8',
@@ -4884,6 +4887,7 @@
         if (q % 2) {
           k(
             [
+              [x, GY + dp],
               [x, GY],
               [x + 2 + w * 0.6, GY - 70],
             ],
@@ -4902,6 +4906,7 @@
         } else {
           k(
             [
+              [x, GY + dp],
               [x, GY],
               [x + w * 0.5, GY - 34],
             ],
@@ -4935,8 +4940,95 @@
       }
     C.globalAlpha = 1;
     front();
-    const gp = [];
+    /* ----- the road is one stroke of the pen. It runs down into every hole and up over every mound, so all of them wave along with it ----- */
+    const slope = (x) => Math.atan((gy(x + 26) - gy(x - 26)) / 52),
+      tuft = (x, i, z = 1) => {
+        const g = GY + gy(x) + 1,
+          w = sin((b * PI) / 2 + i) * 2.5 * (1 + wv);
+        for (const [a, h] of [
+          [-6, 10],
+          [0, 15],
+          [6, 9],
+        ])
+          k(
+            [
+              [x + a * 0.5, g],
+              [x + a + w, g - h * z],
+            ],
+            3,
+            tr < 0.12 ? '#4d9a4a' : hue(118 + 20 * sin(i), 50, 46),
+          );
+      };
+    const HOLE = [
+        [-88, 0],
+        [-74, -4],
+        [-62, 2],
+        [-54, 38],
+        [-60, 70],
+        [-40, 104],
+        [-4, 112],
+        [34, 106],
+        [56, 72],
+        [52, 36],
+        [62, 2],
+        [74, -4],
+        [88, 0],
+      ],
+      HEAP = [
+        [-60, 0],
+        [-45, -6],
+        [-26, -22],
+        [4, -30],
+        [30, -20],
+        [47, -5],
+        [62, 0],
+      ],
+      DUG = [
+        [-60, 0],
+        [-42, -8],
+        [-25, -6],
+        [3, 10],
+        [29, -6],
+        [45, -8],
+        [62, 0],
+      ],
+      bumps = [];
+    for (const n of r.notes) {
+      const q = n.pair || [n.dir],
+        dx = (n.b - b) * V;
+      if (dx > X1 - PX + 260 || dx < -PX + X0 - 260) continue;
+      const up = q.includes(U),
+        dn = q.includes(D),
+        rt = q.includes(R);
+      if (up && (!n.pair || dn)) bumps.push({ n, c: PX + 120 + dx, hole: 1, p: HOLE });
+      else if (dn && !up && !rt) {
+        const e = n.hit > 0 ? ease((tn - (n.ht ||= tn)) / 0.16) : 0;
+        bumps.push({ n, c: PX + 100 + dx, sand: q.includes(L), p: HEAP.map(([x, y], i) => [x, mix(y, DUG[i][1], e)]) });
+      }
+    }
+    bumps.sort((a, z) => a.c - z.c);
+    for (const h of bumps)
+      h.q = h.p.map(([x, y], i) => [h.c + x + J(i * 5 + h.n.c, 1.2), GY + gy(h.c + x) + y + J(i * 7 + h.n.c, 1.2)]);
+    const gp = [],
+      road = [];
     for (let x = Math.floor(X0 / 40) * 40 - 40; x <= X1 + 40; x += 40) gp.push([x, GY + gy(x) + J(x, 1.3)]);
+    {
+      let i = 0,
+        last = -1e9;
+      for (const h of bumps) {
+        const a = h.q[0][0],
+          z = h.q[h.q.length - 1][0];
+        while (i < gp.length && gp[i][0] < a - 8) {
+          if (gp[i][0] > last + 8) road.push(gp[i]);
+          i++;
+        }
+        h.q.forEach((p, j) => {
+          if (j > 1 || p[0] > last) road.push(p);
+        });
+        last = z;
+      }
+      for (; i < gp.length; i++) if (gp[i][0] > last + 8) road.push(gp[i]);
+    }
     if (tr > 0.2)
       for (let i = 3; i > 0; i--)
         k(
@@ -4944,7 +5036,6 @@
           5,
           hue(H * 5 + i * 60, 95, 68, 0.7),
         );
-    k(gp, 6 + 3 * tr);
     rep(b * V, 48, (x, q) => {
       const o = gy(x);
       k(
@@ -4956,6 +5047,36 @@
         '#9db0dc',
       );
     });
+    for (const h of bumps) {
+      C.beginPath();
+      h.q.forEach((p, i) => (i ? C.lineTo(...p) : C.moveTo(...p)));
+      if (!h.hole) for (let x = 48; x >= -46; x -= 16) C.lineTo(h.c + x, GY + gy(h.c + x) + 10 + 5 * cos(x * 0.05) + J(x, 2));
+      C.closePath();
+      C.fillStyle = h.hole ? '#1c2a5c' : h.sand ? '#f2d58c' : '#b98252';
+      C.fill();
+    }
+    C.beginPath();
+    road.forEach((p, i) => (i ? C.lineTo(...p) : C.moveTo(...p)));
+    C.lineWidth = 6 + 3 * tr;
+    C.strokeStyle = PEN;
+    C.stroke();
+    for (const h of bumps) {
+      const c = h.c,
+        i = h.n.b * 3;
+      if (h.hole) {
+        tuft(c - 92, i, 0.9);
+        tuft(c + 90, i + 2);
+      } else {
+        tuft(c - 60, i);
+        if (h.n.c % 2) tuft(c + 62, i + 1, 0.8);
+        for (const [a, z] of [
+          [-24, 3],
+          [10, 5],
+          [30, 1],
+        ])
+          el(c + a, GY + gy(c + a) + z, 2.6, 2.2, h.sand ? '#b98c3a' : '#8a5a34');
+      }
+    }
 
     /* what can be found: a bone under a mound, treasure in a pit */
     const bone = () =>
@@ -5350,115 +5471,88 @@
         sec = (dx / V) * r.spb,
         sway = sin(b * 2 + n.b),
         ago = done ? tn - (n.ht ||= tn) : 0;
+      const on3 = (c, f) => {
+        C.save();
+        C.translate(c, GY + gy(c));
+        C.rotate(slope(c));
+        C.translate(-c, -GY);
+        f();
+        C.restore();
+      }; // stands on the road, and leans with it
       C.save();
-      C.translate(x + 45, GY + gy(x + 45));
+      C.translate(x + 58, GY + gy(x + 58));
       C.rotate(wv * 0.07 * cm * sin((b * PI) / 2 + n.b));
-      C.translate(-x - 45, -GY);
+      C.translate(-x - 58, -GY);
       if (UP && (!n.pair || DN)) {
         const c = x + 50;
-        C.fillStyle = tr > 0.03 ? hue(H, 95, 99 - 13 * tr) : PAPER;
-        C.fillRect(c - 61, GY - 6, 122, 42);
-        C.beginPath();
-        [
-          [-62, -2],
-          [-54, 38],
-          [-60, 70],
-          [-40, 104],
-          [-4, 112],
-          [34, 106],
-          [56, 72],
-          [52, 36],
-          [62, -2],
-        ].forEach(([i, j], m) => (m ? C.lineTo(c + i, GY + j) : C.moveTo(c + i, GY + j)));
-        C.closePath();
-        C.fillStyle = '#1c2a5c';
-        C.fill();
-        k(
-          [
-            [c - 84, GY],
-            [c - 62, GY - 2],
-            [c - 54, GY + 38],
-            [c - 60, GY + 70],
-            [c - 40, GY + 104],
-            [c - 4, GY + 112],
-            [c + 34, GY + 106],
-            [c + 56, GY + 72],
-            [c + 52, GY + 36],
-            [c + 62, GY - 2],
-            [c + 84, GY],
-          ],
-          6,
-        );
-        if (DN) at(c - 1, GY + 77, () => chest(done && ago > 0.42 * clamp(290 / (s.px || 470), 0.4, 0.62), n.c), 0, 0.92, 0.92);
-        else
-          for (let i = 0; i < 4; i++)
-            k(
-              [
-                [c - 36 + i * 22, GY + 22 + (i % 2) * 8],
-                [c - 44 + i * 22, GY + 52 + (i % 2) * 8],
-              ],
-              3,
-              '#6d80bd',
-            );
+        C.restore();
+        on3(c, () => {
+          if (DN) at(c - 1, GY + 77, () => chest(done && ago > 0.42 * clamp(290 / (s.px || 470), 0.4, 0.62), n.c), 0, 0.92, 0.92);
+          else
+            for (let i = 0; i < 4; i++)
+              k(
+                [
+                  [c - 36 + i * 22, GY + 22 + (i % 2) * 8],
+                  [c - 44 + i * 22, GY + 52 + (i % 2) * 8],
+                ],
+                3,
+                '#6d80bd',
+              );
+        });
+        C.save();
       }
       if (DN && !UP && !RT) {
         const c = x + 30,
           sand = LF;
-        if (sand && !done) at(c + 2, GY - 34 + 3 * sin(tn * 17), () => bee(1), 0.5 + 0.1 * sin(tn * 11)); // a bee that is stuck in the sand
-        k(
-          [
-            [c - 50, GY + 2],
-            [c - 26, GY - (done ? 4 : 22)],
-            [c + 4, GY - (done ? -9 : 30)],
-            [c + 30, GY - (done ? 4 : 20)],
-            [c + 52, GY + 2],
-          ],
-          5,
-          PEN,
-          sand ? '#f2d58c' : '#b98252',
-        );
-        if (sand && !done)
-          for (const [i, j] of [
-            [-24, -9],
-            [-4, -17],
-            [14, -7],
-            [30, -9],
-          ])
-            el(c + i, GY + j, 2.4, 2.4, '#b98c3a');
-        if (!sand && !done && n.c) at(c + 3, GY - 42, () => loot(n.c), 0.22 + 0.08 * sin(b * PI));
-        else if (!sand && !done)
-          at(
-            c + 4,
-            GY - 46,
-            () => {
-              k(
-                [
-                  [-5, 24],
-                  [-6, -12],
-                ],
-                5,
-              );
-              k(
-                [
-                  [-7, 26],
-                  [-7, -10],
-                  [-17, -14],
-                  [-15, -26],
-                  [-3, -25],
-                  [0, -20],
-                  [4, -26],
-                  [16, -25],
-                  [16, -13],
-                  [7, -9],
-                  [7, 26],
-                ],
-                4,
-                PEN,
-                '#fffaf0',
-              );
-            },
-            0.35,
-          );
+        C.restore();
+        on3(c, () => {
+          if (sand && !done) at(c + 2, GY - 34 + 3 * sin(tn * 17), () => bee(1), 0.5 + 0.1 * sin(tn * 11)); // a bee that is stuck in the sand
+          if (sand && !done)
+            for (const [i, j] of [
+              [-24, -9],
+              [-4, -17],
+              [14, -7],
+              [30, -9],
+            ])
+              el(c + i, GY + j, 2.4, 2.4, '#b98c3a');
+          if (!sand && !done && n.c) at(c + 3, GY - 42, () => loot(n.c), 0.22 + 0.08 * sin(b * PI));
+          else if (!sand && !done)
+            at(
+              c + 4,
+              GY - 46,
+              () => {
+                k(
+                  [
+                    [-5, 24],
+                    [-6, -12],
+                  ],
+                  5,
+                );
+                k(
+                  [
+                    [-7, 26],
+                    [-7, -10],
+                    [-17, -14],
+                    [-15, -26],
+                    [-3, -25],
+                    [0, -20],
+                    [4, -26],
+                    [16, -25],
+                    [16, -13],
+                    [7, -9],
+                    [7, 26],
+                  ],
+                  4,
+                  PEN,
+                  '#fffaf0',
+                );
+              },
+              0.35,
+            );
+        });
+        C.save();
+        C.translate(x + 58, GY + gy(x + 58));
+        C.translate(-x - 58, -GY);
       }
       if (RT && !done) {
         if (!n.pair || LF) {
@@ -5481,9 +5575,19 @@
               [z, y + 52],
               [z + 8, y + 76],
               [z - 6, y + 96],
-              [z + 4, y + 118],
+              [z + 3, GY - 9],
+              [z, GY],
             ],
             3,
+          );
+          k(
+            [
+              [z - 7, GY - 3],
+              [z, GY - 9],
+              [z + 7, GY - 3],
+            ],
+            4,
+            '#8a5a3a',
           );
           k(
             [
@@ -5494,7 +5598,8 @@
             '#fff',
           );
         } else if (UP) at(x + 58 + 16 * sway, GY - 285 + 12 * sin(b * 2 + n.b), () => balloon(CRAY[n.c], 35, 0), 0.1 * sway);
-        else
+        else {
+          el(x + 58, GY + 1, 24, 4, '#27408b22');
           at(
             x + 58 + 5 * sway,
             GY - 1,
@@ -5504,6 +5609,7 @@
             },
             0.09 * sway,
           );
+        }
       } // the low one sits on the ground and rocks
       if (LF && !DN) {
         let u = 0,
