@@ -1,0 +1,15 @@
+{
+  "name": "scribble-dog",
+  "version": "1.0.0",
+  "description": "A rhythm game for a dance pad: a doodled dog walks through a school notebook, to any song",
+  "license": "MIT",
+  "author": "nathnolt",
+  "private": true,
+  "engines": { "node": ">=22.2" },
+  "scripts": {
+    "build": "node build/build.js",
+    "start": "node build/serve.js",
+    "check": "node build/check-comments.js"
+  },
+  "devDependencies": {"acorn":"^8.19.2","esbuild":"^0.28.2"}
+}
