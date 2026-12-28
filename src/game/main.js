@@ -275,6 +275,9 @@ if (!load('vidq', 0)) {
   drawMenu();
 }
 
+// Tell it when nothing can be remembered here.
+setTimeout(warnAboutForgetting, 4000);
+
 // Go!
 drawFrame();
 

@@ -123,6 +123,7 @@ const settingsMenu = () => ({
       go: () => openMenu(looksMenu()),
     },
     freeSongsItem(),
+    progressItem(),
     { h: 'Song lab', s: 'Debug: see the beats and why there is a step', go: () => openLab() },
     resetItem(['ctl', 'rule', 'look'], 'all settings', 'Songs, scores and Career stay'),
     resetCareerItem(),

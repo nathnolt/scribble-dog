@@ -71,6 +71,7 @@
     "menu/main_menus.js",
     "career/career_menus.js",
     "menu/settings_menus.js",
+    "menu/progress_menu.js",
     "menu/sliders.js",
     "songs/load_song.js",
     "songs/add_songs.js",

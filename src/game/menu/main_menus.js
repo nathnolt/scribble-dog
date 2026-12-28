@@ -7,11 +7,13 @@ function home() {
   // 1. Start again with only this one.
   menus.length = 0;
   menus.push({
-    i: 0,
+    i: WILL_FORGET && CAN_OPEN_TAB ? 1 : 0,
     t: 'Scribble dog',
     sub: 'Take a doodled dog through a notebook, to any song',
     home: 1,
     L: () => [
+      // 2. In a frame where nothing is saved, the way out comes first.
+      ...(WILL_FORGET && CAN_OPEN_TAB ? [ownTabItem()] : []),
       { h: 'Quick play', s: 'Play songs', go: () => openMenu(musicMenu()) },
       {
         h: 'Career',

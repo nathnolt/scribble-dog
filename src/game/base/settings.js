@@ -5,22 +5,59 @@
   `bind` which button of the pad means what.
 */
 
+// Can anything be saved here? Not when the game is in a frame and the browser blocks third-party cookies.
+const canSave = (() => {
+  try {
+    // 1.A Try it.
+    localStorage.setItem('faa.try', '1');
+    localStorage.removeItem('faa.try');
+    return true;
+  } catch {
+    // 1.B Not allowed.
+    return false;
+  }
+})();
+
+// Without saving, everything is kept in the name of the window. That is forgotten when the page is closed, but
+// not when it is loaded again (see menu/progress_menu.js).
+const windowMemory = (() => {
+  try {
+    // 1.A There is something from before.
+    return JSON.parse(window.name).scribbleDog || {};
+  } catch {
+    // 1.B There isn't.
+    return {};
+  }
+})();
+
+// Reads the text that was saved under a name.
+const readText = (k) => (canSave ? localStorage.getItem('faa.' + k) : (windowMemory[k] ?? null));
+
+// Saves a text under a name.
+const writeText = (k, text) => {
+  // 1. The normal way.
+  if (canSave) return localStorage.setItem('faa.' + k, text);
+  // 2. In the name of the window.
+  windowMemory[k] = text;
+  window.name = JSON.stringify({ scribbleDog: windowMemory });
+};
+
 // Reads a saved value, or gives back `d` when there is none.
 const load = (k, d) => {
   try {
-    // 1.A Read the text and turn it back into a value.
-    return JSON.parse(localStorage.getItem('faa.' + k)) ?? d;
+    // 1.A Turn the text back into a value.
+    return JSON.parse(readText(k)) ?? d;
   } catch {
-    // 1.B Nothing saved, or saving is not allowed here: use the default.
+    // 1.B That is not a value: use the default.
     return d;
   }
 };
 
-// Saves a value. It is no problem when the browser doesn't allow it.
+// Saves a value. When there is no room left, nothing happens.
 const save = (k, v) => {
-  // 1. Write it as text; a full or blocked storage is ignored.
+  // 1. Write it as text.
   try {
-    localStorage.setItem('faa.' + k, JSON.stringify(v));
+    writeText(k, JSON.stringify(v));
   } catch {}
 };
 

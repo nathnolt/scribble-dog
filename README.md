@@ -22,6 +22,7 @@ beat of any song. You help him: jump over the holes, dig up what is buried, pop 
 - **Steps that your feet can do.** The game walks through every song in thought before it chooses the arrows.
 - **Made for a pad on the floor.** Every menu works with four arrows. Loose presses never cost anything.
 - **My timing** explains after a song if you are early or late, and on what.
+- **Your progress in a file**, to take it to another browser or website.
 - **Song lab** shows why there is a step, or why not.
 
 ## How to play
@@ -73,6 +74,10 @@ a double click read the songs.
 
 The [limits of itch.io](https://itch.io/docs/creators/html5) are 1,000 files, 500 MB in total and 200 MB for one file.
 The game has 73 files and 65 MB.
+
+On itch.io the game is in a frame from another website. Safari then forgets what the game saved when it is closed, and a
+browser that blocks third-party cookies saves nothing. The main menu then starts with **Play in its own tab**, where
+saving works. Players can also save their progress in a file under Settings, My progress.
 
 ### Putting it on Neocities
 
